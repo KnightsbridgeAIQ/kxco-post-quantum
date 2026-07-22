@@ -6,7 +6,7 @@
 // Isomorphic: works in Node and modern browsers. Returns Buffer on Node
 // (backwards compatible), Uint8Array in browsers.
 
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa'
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js'
 import { deriveSeed } from './derive.js'
 
 const HAS_BUFFER = typeof Buffer !== 'undefined'
@@ -55,7 +55,7 @@ export function keypairFromMaster(master, info = 'ml-dsa-65-v1') {
  * @returns {string} hex-encoded signature (6618 chars)
  */
 export function sign(secretKey, message) {
-  const sig = ml_dsa65.sign(secretKey, toBytes(message))
+  const sig = ml_dsa65.sign(toBytes(message), secretKey)
   return bytesToHex(sig)
 }
 
@@ -69,7 +69,7 @@ export function sign(secretKey, message) {
  */
 export function verify(publicKey, message, sigHex) {
   try {
-    return ml_dsa65.verify(publicKey, toBytes(message), hexToBytes(sigHex))
+    return ml_dsa65.verify(hexToBytes(sigHex), toBytes(message), publicKey)
   } catch {
     return false
   }
