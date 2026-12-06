@@ -88,6 +88,27 @@ Every skip is listed with its reason in the generated reports, which CI writes a
 their own job because a full pass of them takes over an hour, so a single
 combined job would time out.
 
+### MLKEM1024-P384: the draft's own vectors
+
+`mlKem1024P384` is checked against the ten MLKEM1024-P384 vectors in Appendix B.3
+of [draft-irtf-cfrg-concrete-hybrid-kems-04](https://www.ietf.org/archive/id/draft-irtf-cfrg-concrete-hybrid-kems-04.txt).
+NIST publishes no ACVP vectors for this construction, so these are the draft
+authors' vectors. They are extracted by
+[conformance/hybrid/extract-b3.mjs](conformance/hybrid/extract-b3.mjs), which
+refuses any draft text whose SHA-256 differs from the one the committed file came
+from.
+
+Each vector checks key generation from its seed, encapsulation with its fixed
+randomness, and decapsulation. The public key is also checked as the ML-KEM-1024
+key from the draft's component seed followed by the P-384 point that Node's
+OpenSSL computes from its component scalar. All 10 pass, 0 fail. The check is
+`test/hybrid-mlkem1024-p384.test.js`, part of `npm test`, which CI runs on Node
+22, 24 and 26. A control changes one byte of a vector and requires the check to
+fail.
+
+The hybrid is not in the interoperability matrix in section 2, and the draft is
+not a NIST standard.
+
 ---
 
 ## 2. Cross-implementation interoperability
