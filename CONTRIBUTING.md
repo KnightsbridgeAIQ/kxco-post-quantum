@@ -25,6 +25,7 @@ Requires Node.js 22.12 or newer. The package is ESM-only.
 ```bash
 npm test                # basic + browser smoke + reference vectors
 npm run test:vectors    # vectors only
+npm run lint            # coding style (ESLint)
 npm run bench           # micro-benchmark
 ```
 
@@ -61,6 +62,8 @@ attached automatically.
 - Zero side effects at import time — verified by `"sideEffects": false`.
 - Use `const` and arrow functions; no classes unless absolutely required.
 - Constant-time primitives must stay inside `@noble/*`. Don't roll your own.
+- Style is checked by ESLint (`npm run lint`, configured in
+  [eslint.config.js](eslint.config.js)), and CI runs it on every pull request.
 
 ## Questions
 
