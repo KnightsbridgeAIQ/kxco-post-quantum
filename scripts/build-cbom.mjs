@@ -44,6 +44,7 @@ import { ml_kem512, ml_kem768, ml_kem1024 } from '@noble/post-quantum/ml-kem.js'
 import {
   slh_dsa_sha2_128f, slh_dsa_sha2_192s, slh_dsa_shake_256f,
 } from '@noble/post-quantum/slh-dsa.js'
+import { ml_kem1024_p384 } from '@noble/post-quantum/hybrid.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -138,6 +139,18 @@ export const ASSETS = [
       at('src/ml-kem-1024.js', 'ml_kem1024'), at('src/seed.js', 'ml_kem1024'),
       at('src/_native.node.js', "nodeName: 'ml-kem-1024'"),
     ],
+  },
+  {
+    name: 'MLKEM1024-P384', scope: 'offered', primitive: 'kem', functions: KEM,
+    curve: 'P-384', nistLevel: 5,
+    implementedBy: [NOBLE_PQ], sizes: kemSizes(ml_kem1024_p384),
+    purpose: 'Hybrid key encapsulation (mlKem1024P384): ML-KEM-1024 and ECDH over P-384 ' +
+      'through the SHA3-256 combiner of draft-irtf-cfrg-concrete-hybrid-kems-04, section ' +
+      '4.3. It holds if either half holds. It is not a hedge against a quantum attack on ' +
+      'ML-KEM-1024, which would also break P-384.',
+    context: 'Raw keys and ciphertexts; the secret key is a 32-byte seed. JavaScript ' +
+      'backend only.',
+    occurrences: [at('src/ml-kem-1024-p384.js', 'ml_kem1024_p384')],
   },
   {
     name: 'SLH-DSA-SHA2-192s', scope: 'offered', primitive: 'signature', functions: SIGN,

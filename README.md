@@ -14,6 +14,7 @@
 
 - **All three NIST standards.** ML-DSA-87 and ML-DSA-65 (FIPS 204), ML-KEM-1024 and ML-KEM-768 (FIPS 203) and SLH-DSA-SHA2-192s (FIPS 205). ML-DSA-87 and ML-KEM-1024 are the sets recommended for new keys, and ML-DSA-65 and ML-KEM-768 stay for keys that already exist.
 - **The CNSA 2.0 parameter sets ship.** ML-DSA-87 and ML-KEM-1024 at Category 5, with the same API as the Category 3 sets. KXCO does not claim CNSA 2.0 compliance.
+- **A hybrid KEM with a published combiner.** `mlKem1024P384` is MLKEM1024-P384 from draft-irtf-cfrg-concrete-hybrid-kems-04: ML-KEM-1024 with P-384, checked against the draft's 10 test vectors on every build. Against a classical attacker it holds if either half holds; against a quantum computer it rests on ML-KEM-1024 alone.
 - **1,793 NIST ACVP vectors passed, 0 failed.** The other 310 are pairings the library refuses as weaker than the parameter set. See [CONFORMANCE.md](./CONFORMANCE.md).
 - **Interoperable by test.** 225 checks against liboqs, Bouncy Castle and the Python reference implementations, in both directions, 0 failed. See [CONFORMANCE.md](./CONFORMANCE.md).
 - **Native speed on Node 24.** The maths runs in OpenSSL 3.5 on Node 24 and later, and in JavaScript on Node 22 and in browsers, with identical bytes on the wire.
@@ -230,6 +231,29 @@ Hash-based, stateless signatures. Security Category 3 (matching ML-DSA-65), with
 | `ml_kem768` | raw primitive | The underlying `@noble/post-quantum` primitive, re-exported. |
 
 `publicKey` is 1184 bytes. `ciphertext` is 1088 bytes. `sharedSecret` is 32 bytes.
+
+### `mlKem1024P384`: MLKEM1024-P384 hybrid key encapsulation
+
+ML-KEM-1024 (FIPS 203) and ECDH over P-384, combined with SHA3-256 as
+draft-irtf-cfrg-concrete-hybrid-kems-04, section 4.3, defines. Also importable
+from `kxco-post-quantum/ml-kem-1024-p384`.
+
+| Export | Signature | Description |
+|---|---|---|
+| `keypairFromSeed` | `(seed) → { publicKey, secretKey, seed }` | Keypair from a 32-byte seed. The secret key is the seed, so storing the seed stores the key. |
+| `keypairFromMaster` | `(master, info?) → { publicKey, secretKey, seed }` | Seed via HKDF-SHA-512. `info` defaults to `'ml-kem-1024-p384-v1'`. |
+| `encapsulate` | `(publicKey) → { ciphertext, sharedSecret }` | Draws its own randomness. There is no parameter for it. |
+| `decapsulate` | `(ciphertext, secretKey) → Buffer` | Returns 32 bytes. Throws when the P-384 half is not a point on the curve. |
+
+`publicKey` and `ciphertext` are 1665 bytes each. `secretKey` and `sharedSecret`
+are 32 bytes. No raw primitive is re-exported.
+
+It runs in JavaScript on every runtime, including Node 24 and later, because
+OpenSSL has no MLKEM1024-P384, so it is slower than `mlKem1024`.
+
+It protects against a classical break of ML-KEM-1024 and against a flawed ML-KEM
+implementation, as long as P-384 holds. It does not protect against a quantum
+computer that breaks ML-KEM-1024, because that machine also breaks P-384.
 
 ### `fingerprint(publicKey)` → `string`
 

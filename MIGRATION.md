@@ -73,10 +73,12 @@ is on stage 3, and only once you no longer need to verify anything signed before
 stage 2.
 
 For key establishment the same shape applies, and the hybrid step is not
-optional in the same way: combine the ML-KEM shared secret with a classical
-ECDH secret through a KDF so the session is secure if *either* holds. Do not
-use a raw ML-KEM shared secret as a key. Run it through HKDF with a context
-label, which is what `deriveSeed` is for.
+optional in the same way: pair ML-KEM with a classical ECDH exchange so the
+result holds against a classical attacker if *either* holds. `mlKem1024P384`
+does that through a published combiner, MLKEM1024-P384, which pairs ML-KEM-1024
+with P-384. Against a quantum computer the pair rests on ML-KEM-1024 alone. Do
+not use a raw shared secret, hybrid or not, as a key. Run it through HKDF with
+a context label, which is what `deriveSeed` is for.
 
 ### Store what you will need later
 
@@ -122,8 +124,9 @@ adoption out to verifiers first, exactly as in stage 1 above.
 **The backend moved to `@noble/post-quantum` 0.7.0**, exact-pinned. If your
 project also depends on `@noble/post-quantum` directly, align it. Two copies of
 a cryptographic backend in one dependency tree is a hazard worth removing, and
-`falcon.js` and `hybrid.js` from that release are not part of what this package
-tests or supports.
+`falcon.js` from that release is not part of what this package tests or
+supports. Neither is `hybrid.js`, apart from `ml_kem1024_p384`, which
+`mlKem1024P384` wraps from 1.14.0.
 
 ### Upgrading across any version
 
