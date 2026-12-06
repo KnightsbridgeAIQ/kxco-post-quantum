@@ -10,7 +10,9 @@ project follows today.
   the next release rather than being backported, and signatures made by earlier
   versions verify under later ones. See [LIFECYCLE.md](LIFECYCLE.md).
 - **NIST's standards.** The library implements ML-KEM, ML-DSA and SLH-DSA
-  (FIPS 203, 204 and 205).
+  (FIPS 203, 204 and 205). It also offers one hybrid KEM, `mlKem1024P384`,
+  which pairs ML-KEM-1024 with P-384 through the MLKEM1024-P384 combiner of
+  draft-irtf-cfrg-concrete-hybrid-kems-04. See [AGILITY.md](AGILITY.md).
 - **NIST's vectors on every change.** Every pull request to `main` runs a
   subsample of NIST's ACVP vectors and the cross-implementation interop matrix
   against liboqs, Bouncy Castle and the Python reference implementations, and
@@ -30,7 +32,8 @@ project follows today.
 
 - Reimplement a NIST primitive. The maths stays in OpenSSL 3.5 and `@noble`.
 - Add public-key signature or key-establishment algorithms outside NIST's
-  published post-quantum standards. HMAC-SHA-256 and HKDF stay as the
+  published post-quantum standards. The one exception is `mlKem1024P384`,
+  whose post-quantum half is ML-KEM-1024. HMAC-SHA-256 and HKDF stay as the
   symmetric helpers they are today.
 - Maintain backport branches.
 - Add runtime dependencies beyond `@noble/post-quantum` and `@noble/hashes`.
