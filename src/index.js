@@ -25,6 +25,11 @@ export * as slhDsa from './slh-dsa.js'
 // see the notes at the top of each module and CONFORMANCE.md.
 export * as mlDsa87   from './ml-dsa-87.js'
 export * as mlKem1024 from './ml-kem-1024.js'
+
+// Hybrid key encapsulation: ML-KEM-1024 with P-384, through the published
+// MLKEM1024-P384 combiner. It holds if either half holds; it is not a hedge
+// against a quantum attack on ML-KEM-1024. See the note at the top of the module.
+export * as mlKem1024P384 from './ml-kem-1024-p384.js'
 export * from './derive.js'
 export * from './kid.js'
 export * as webhook from './webhook.js'
