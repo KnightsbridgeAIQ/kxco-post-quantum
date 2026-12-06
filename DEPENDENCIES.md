@@ -63,7 +63,9 @@ through `@noble/post-quantum`, and it is on the hot path: `ml-dsa.js` takes
 `abool` from `@noble/curves/utils.js`, and `_crystals.js`, which both ML-DSA and
 ML-KEM are built on, takes `FFTCore` and `reverseBits` from
 `@noble/curves/abstract/fft.js`. So every signature and every encapsulation this
-package performs runs through it.
+package performs runs through it. From 1.14.0 `mlKem1024P384` also runs `p384`
+from `@noble/curves/nist.js`, reached through `hybrid.js` in
+`@noble/post-quantum`.
 
 That was established by the reachability walk, not by reading manifests. It is
 also the most heavily reviewed package in the tree: three independent firms

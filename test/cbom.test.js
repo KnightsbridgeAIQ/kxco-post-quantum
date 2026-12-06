@@ -65,7 +65,7 @@ test('every algorithm the package offers is declared, with the parameter sets it
   const offered = algorithms.filter((c) => scopeOf(c) === 'offered').map((c) => c.name).sort()
   assert.deepEqual(offered, [
     'HKDF-SHA-512', 'HMAC-SHA-256', 'ML-DSA-65', 'ML-DSA-87', 'ML-KEM-1024', 'ML-KEM-768',
-    'SHA-256', 'SLH-DSA-SHA2-192s',
+    'MLKEM1024-P384', 'SHA-256', 'SLH-DSA-SHA2-192s',
   ])
 })
 
