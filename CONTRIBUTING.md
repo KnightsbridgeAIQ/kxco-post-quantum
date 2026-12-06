@@ -25,6 +25,7 @@ Requires Node.js 22.12 or newer. The package is ESM-only.
 ```bash
 npm test                # basic + browser smoke + reference vectors
 npm run test:vectors    # vectors only
+npm run lint            # coding conventions
 npm run bench           # micro-benchmark
 ```
 
@@ -61,6 +62,10 @@ attached automatically.
 - Zero side effects at import time — verified by `"sideEffects": false`.
 - Use `const` and arrow functions; no classes unless absolutely required.
 - Constant-time primitives must stay inside `@noble/*`. Don't roll your own.
+- `npm run lint` checks the ESM-only rule, bans `var` and tab indentation,
+  and requires a final newline, with
+  [scripts/check-style.mjs](scripts/check-style.mjs). CI runs it on every pull
+  request and every push to `main`.
 
 ## Questions
 

@@ -35,6 +35,10 @@ jobs:
       - run: npm ci
       - run: npm test
 
+      # Coding conventions from CONTRIBUTING.md, checked with no dependencies.
+      # The self-test runs first, so a rule that stopped working fails the build.
+      - run: npm run lint
+
       # The FIPS module's copy of noble must be exactly what the pinned versions
       # produce, so a noble update cannot reach the module without a commit.
       - run: node scripts/vendor-fips.mjs --check
