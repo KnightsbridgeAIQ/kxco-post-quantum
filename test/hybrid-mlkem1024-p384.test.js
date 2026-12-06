@@ -8,10 +8,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createECDH } from 'node:crypto'
 
 import { ml_kem1024_p384 } from '@noble/post-quantum/hybrid.js'
 import { ml_kem1024 } from '@noble/post-quantum/ml-kem.js'
-import { p384 } from '@noble/curves/nist.js'
 
 import * as hybrid from '../src/ml-kem-1024-p384.js'
 import { mlKem1024P384 } from '../src/index.js'
@@ -21,6 +21,13 @@ import { isNative, requireNativeBackend } from '../src/backend.js'
 const B3 = JSON.parse(readFileSync(new URL('../conformance/hybrid/mlkem1024-p384-b3.json', import.meta.url), 'utf8'))
 const hex = (h) => Uint8Array.from(Buffer.from(h, 'hex'))
 const toHex = (b) => Buffer.from(b).toString('hex')
+
+// P-384 through Node's own OpenSSL, a second implementation of the curve half.
+function p384(scalar) {
+  const ecdh = createECDH('secp384r1')
+  ecdh.setPrivateKey(scalar)
+  return ecdh
+}
 
 // One vector, every operation. Returns the names of the checks that failed.
 function checkVector(v) {
@@ -66,7 +73,7 @@ test('the public key is the ML-KEM-1024 key followed by the P-384 point, from th
   for (const [i, v] of B3.vectors.entries()) {
     const ek = hex(v.encapsulation_key)
     assert.equal(toHex(ml_kem1024.keygen(hex(v.decapsulation_key_pq)).publicKey), toHex(ek.subarray(0, 1568)), `vector ${i + 1} ML-KEM half`)
-    assert.equal(toHex(p384.getPublicKey(hex(v.decapsulation_key_t), false)), toHex(ek.subarray(1568)), `vector ${i + 1} P-384 half`)
+    assert.equal(toHex(p384(hex(v.decapsulation_key_t)).getPublicKey()), toHex(ek.subarray(1568)), `vector ${i + 1} P-384 half`)
   }
 })
 
@@ -74,11 +81,10 @@ test('neither component secret alone is the shared secret', () => {
   for (const [i, v] of B3.vectors.entries()) {
     const ct = hex(v.ciphertext)
     const mlKemSecret = ml_kem1024.decapsulate(ct.subarray(0, 1568), ml_kem1024.keygen(hex(v.decapsulation_key_pq)).secretKey)
-    const ecdhPoint = p384.getSharedSecret(hex(v.decapsulation_key_t), ct.subarray(1568))
-    const ecdhX = ecdhPoint.subarray(1, 49)
+    const ecdhX = p384(hex(v.decapsulation_key_t)).computeSecret(ct.subarray(1568))
+    assert.equal(ecdhX.length, 48)
     assert.notEqual(toHex(mlKemSecret), v.shared_secret, `vector ${i + 1}: ML-KEM secret alone`)
     assert.notEqual(toHex(ecdhX), v.shared_secret, `vector ${i + 1}: P-384 secret alone`)
-    assert.notEqual(toHex(ecdhPoint), v.shared_secret, `vector ${i + 1}: P-384 point alone`)
   }
 })
 

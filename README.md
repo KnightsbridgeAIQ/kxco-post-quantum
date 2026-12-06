@@ -248,9 +248,7 @@ from `kxco-post-quantum/ml-kem-1024-p384`.
 are 32 bytes. No raw primitive is re-exported.
 
 It runs in JavaScript on every runtime, including Node 24 and later, because
-OpenSSL has no MLKEM1024-P384. Encapsulation and decapsulation take 8 to 15 times
-as long as `mlKem1024` on the same JavaScript backend (three runs, Node 26.1.0,
-`@noble/post-quantum` 0.7.1, 6 December 2026).
+OpenSSL has no MLKEM1024-P384, so it is slower than `mlKem1024`.
 
 It protects against a classical break of ML-KEM-1024 and against a flawed ML-KEM
 implementation, as long as P-384 holds. It does not protect against a quantum
