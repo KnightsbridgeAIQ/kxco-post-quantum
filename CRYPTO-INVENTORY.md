@@ -39,6 +39,7 @@ reported as one.
 |---|---|---|
 | Package delivery | TLS to registry and GitHub, classical | No, mitigated by signature |
 | Primitive offered to callers | ML-KEM-768, ML-KEM-1024 | Yes |
+| Hybrid primitive offered to callers | MLKEM1024-P384: ML-KEM-1024 with ECDH over P-384 | Yes, from the ML-KEM-1024 half |
 
 ## 2. Data at rest
 
@@ -112,7 +113,7 @@ protection is entirely the caller's.
 |---|---|---|
 | Seed derivation from a master secret | HKDF-SHA-512 (`derive.js`) | Yes, symmetric |
 | Key encapsulation offered to callers | ML-KEM-768, ML-KEM-1024 (FIPS 203) | Yes |
-| Hybrid key establishment | `deriveSeed` combines an ML-KEM shared secret with a classical secret through the KDF | Yes, holds if either half holds |
+| Hybrid key establishment | MLKEM1024-P384 (`ml-kem-1024-p384.js`): ML-KEM-1024 and P-384 through the SHA3-256 combiner of draft-irtf-cfrg-concrete-hybrid-kems-04 | Yes. Against a classical attacker it holds if either half holds; against a quantum attacker it rests on ML-KEM-1024 alone |
 
 ## 6. Random number generation and entropy sources
 
@@ -124,6 +125,14 @@ outside the native path. Every keypair is produced from a seed the caller
 supplies, either directly through `keypairFromSeed` or derived from a
 caller-held master through `keypairFromMaster`. Seed length is enforced against
 the FIPS parameter set and a wrong length is a `RangeError`, not a silent pad.
+
+Encapsulation is the exception, and it happens inside the dependency. ML-KEM on
+the JavaScript backend, and MLKEM1024-P384 on every backend, draw their
+encapsulation randomness from `crypto.getRandomValues`, through `randomBytes` in
+`@noble/hashes`. The wrappers' `encapsulate` functions take no randomness from
+the caller. The raw `ml_kem768` and `ml_kem1024` objects re-exported beside
+them are noble's own and do accept it; the hybrid module re-exports no raw
+object.
 
 The consequence is worth stating plainly: **in the JavaScript backend, the
 quality of every private key in this system is a property of the caller's
@@ -142,6 +151,7 @@ from the operating system.
 | JavaScript backend | Caller-supplied seed | The caller |
 | JavaScript backend, derived | HKDF-SHA-512 over a caller-supplied master | The caller |
 | Native backend keygen | OpenSSL DRBG via `crypto.generateKeyPairSync` | The operating system |
+| Encapsulation, JavaScript backend, and MLKEM1024-P384 | `crypto.getRandomValues`, through `@noble/hashes` | The operating system, through the runtime |
 
 No category of quantum attack applies to a DRBG in the way it applies to a
 public-key primitive; the risk here is classical and it is entropy starvation.

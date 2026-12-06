@@ -19,9 +19,14 @@ The same shape covers a move between post-quantum parameter sets, with one
 difference: there is no classical side to retire, so stage 4 is reached as soon
 as every consumer verifies the new set.
 
-For key establishment the plan is not optional in the same way. Combine the
-ML-KEM shared secret with a classical secret through a KDF, so the session
-holds if either does. `deriveSeed` is what that HKDF step is for.
+For key establishment the plan is not optional in the same way. Combine
+ML-KEM with a classical key exchange so the result holds if either does, and
+use a published combiner rather than one of your own. `mlKem1024P384` is one:
+MLKEM1024-P384 from draft-irtf-cfrg-concrete-hybrid-kems-04, which pairs
+ML-KEM-1024 with P-384 and is checked against the draft's own vectors on every
+build. It protects against a classical break of ML-KEM and against a flawed
+ML-KEM implementation. It does not protect against a quantum computer that
+breaks ML-KEM, because that machine also breaks P-384.
 
 ## 2. An implemented mechanism
 
@@ -32,6 +37,8 @@ entry points: ML-DSA-65, ML-DSA-87, ML-KEM-768, ML-KEM-1024 and
 SLH-DSA-SHA2-192s. Category 5 is not a future item; `mlDsa87` and `mlKem1024`
 ship today. Changing set is an import change at the call site rather than a
 redesign, because every set is reached through the same function shapes.
+`mlKem1024P384` has the same shapes. It combines ML-KEM-1024 with P-384 and is
+not a sixth parameter set.
 
 Be precise about the difference between those five and what the backend can
 express. `backend().parameterSets` reports nine on OpenSSL 3.5, including
@@ -107,6 +114,10 @@ verifies theirs, both directions, pinned by version, in
   key and signature layer, not through `alg`.
 - **No TLS group negotiation.** Channel-level agility is not this package's
   surface. See `kxco-pq-tls`.
+- **No second post-quantum family for key establishment.** The hybrid's
+  classical half falls to the same quantum computer that would break ML-KEM, so
+  it is not a hedge against that attack. A KEM from another post-quantum family
+  is not offered.
 
 ## Correcting this document
 
