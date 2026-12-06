@@ -15,7 +15,7 @@ import assert from 'node:assert/strict'
 const realBuffer = globalThis.Buffer
 delete globalThis.Buffer
 
-const { mlDsa, mlKem, slhDsa, deriveSeed, fingerprint, webhook } = await import('../src/index.js?nobuf')
+const { mlDsa, mlKem, mlKem1024P384, slhDsa, deriveSeed, fingerprint, webhook } = await import('../src/index.js?nobuf')
 
 test('deriveSeed returns Uint8Array (not Buffer) when Buffer is absent', () => {
   const master = new Uint8Array(32)
@@ -75,6 +75,16 @@ test('ML-KEM encapsulate/decapsulate in browser-mode', () => {
   const { publicKey, secretKey } = mlKem.keypairFromMaster(master)
   const { ciphertext, sharedSecret } = mlKem.encapsulate(publicKey)
   const recovered = mlKem.decapsulate(ciphertext, secretKey)
+  assert.equal(ciphertext.constructor.name, 'Uint8Array')
+  assert.equal(sharedSecret.constructor.name, 'Uint8Array')
+  assert.deepEqual(sharedSecret, recovered)
+})
+
+test('MLKEM1024-P384 encapsulate/decapsulate in browser-mode', () => {
+  const { publicKey, secretKey } = mlKem1024P384.keypairFromMaster(new Uint8Array(32).fill(9))
+  const { ciphertext, sharedSecret } = mlKem1024P384.encapsulate(publicKey)
+  const recovered = mlKem1024P384.decapsulate(ciphertext, secretKey)
+  assert.equal(publicKey.constructor.name, 'Uint8Array')
   assert.equal(ciphertext.constructor.name, 'Uint8Array')
   assert.equal(sharedSecret.constructor.name, 'Uint8Array')
   assert.deepEqual(sharedSecret, recovered)

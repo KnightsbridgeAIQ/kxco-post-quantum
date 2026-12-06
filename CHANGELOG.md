@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.14.0 (unreleased)
+
+**A hybrid KEM, `mlKem1024P384`.** MLKEM1024-P384 from draft-irtf-cfrg-concrete-hybrid-kems-04, section 4.3: ML-KEM-1024 and ECDH over P-384, combined with SHA3-256 under the label `MLKEM1024-P384`. Public key and ciphertext 1665 bytes, secret key a 32-byte seed, shared secret 32 bytes. Also at `kxco-post-quantum/ml-kem-1024-p384`. It wraps `ml_kem1024_p384` from `@noble/post-quantum` 0.7.1, already the pinned version, so no dependency changes.
+
+- **Exports.** `keypairFromSeed`, `keypairFromMaster` (default info `ml-kem-1024-p384-v1`), `encapsulate` and `decapsulate`. `encapsulate` draws its own randomness and takes none from the caller, and no raw primitive is re-exported.
+- **What it protects against.** A classical break of ML-KEM-1024, or a flawed ML-KEM implementation, as long as P-384 holds. It does not protect against a quantum computer that breaks ML-KEM-1024, because that machine also breaks P-384.
+- **Backend.** JavaScript on every runtime, because OpenSSL has no MLKEM1024-P384. `isNative('MLKEM1024-P384')` is false and `requireNativeBackend(['MLKEM1024-P384'])` refuses.
+- **Vectors.** The draft's 10 Appendix B.3 vectors run in `npm test`, from `conformance/hybrid/mlkem1024-p384-b3.json`, which `conformance/hybrid/extract-b3.mjs` extracts from a draft text of pinned SHA-256. The test also checks the public key against the draft's component keys, and that neither component secret alone is the shared secret. Controls change one byte and require a failure.
+- **Documents.** `AGILITY.md` and `MIGRATION.md` point hybrid key establishment at `mlKem1024P384` instead of a home-made `deriveSeed` combination. The CBOM, `CRYPTO-INVENTORY.md`, `CONFORMANCE.md`, `DEPENDENCIES.md` and the README list it. `CRYPTO-INVENTORY.md` now states where encapsulation randomness comes from.
 
 - **Release signing uses ML-DSA-87 only.** `scripts/sign-release.mjs` refuses to sign when `KXCO_RELEASE_SEED_87` is not set, instead of falling back to the ML-DSA-65 key that signed releases before 1.9.0. Those earlier releases stay verifiable against `release-signing-key.pub.hex`. The evidence workflow no longer passes the ML-DSA-65 seed, and the CBOM no longer lists ML-DSA-65 as a release signature.
 
