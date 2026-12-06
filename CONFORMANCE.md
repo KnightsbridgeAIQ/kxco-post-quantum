@@ -100,10 +100,11 @@ from.
 
 Each vector checks key generation from its seed, encapsulation with its fixed
 randomness, and decapsulation. The public key is also checked as the ML-KEM-1024
-key from the draft's component seed followed by the P-384 point from its
-component scalar. Result: 10 passed, 0 failed, on every `npm test`
-(`test/hybrid-mlkem1024-p384.test.js`, measured 6 December 2026 on Node 26.1.0).
-A control changes one byte of a vector and requires the check to fail.
+key from the draft's component seed followed by the P-384 point that Node's
+OpenSSL computes from its component scalar. All 10 pass, 0 fail. The check is
+`test/hybrid-mlkem1024-p384.test.js`, part of `npm test`, which CI runs on Node
+22, 24 and 26. A control changes one byte of a vector and requires the check to
+fail.
 
 The hybrid is not in the interoperability matrix in section 2, and the draft is
 not a NIST standard.
