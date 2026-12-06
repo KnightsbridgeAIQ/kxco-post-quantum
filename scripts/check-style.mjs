@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Check part of the coding conventions in CONTRIBUTING.md, with no dependencies.
 //
-// It enforces the ESM-only rule, bans var declarations, and checks tab
-// indentation and final newlines in the .js and .mjs files under the
+// It enforces the ESM-only rule, bans var declarations and tab indentation,
+// and requires a final newline in the .js and .mjs files under the
 // directories listed in DIRS:
 //   - no module.exports, no exports.x = or exports[...] =, no
 //     Object.defineProperty(exports, ...), no require() call
