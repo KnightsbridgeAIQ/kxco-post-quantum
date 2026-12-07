@@ -104,4 +104,4 @@ Dependency audit history — which upstream libraries were reviewed, by whom, an
 ## Support
 
 Commercial terms, seat pricing and SLA: **admin@kxco.ai**
-Security and vulnerability reports: **john@knightsbridgelaw.com**, or a private advisory on the relevant repository. Full policy, including safe harbour for good-faith research: <https://kxco.ai/security>
+Security and vulnerability reports: **hello@kxco.ai**, or a private advisory on the relevant repository. Full policy, including safe harbour for good-faith research: <https://kxco.ai/security>
