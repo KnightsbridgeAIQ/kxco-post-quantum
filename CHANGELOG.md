@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.14.0 (unreleased)
+## 1.14.0 (2026-12-07)
 
 **A hybrid KEM, `mlKem1024P384`.** MLKEM1024-P384 from draft-irtf-cfrg-concrete-hybrid-kems-04, section 4.3: ML-KEM-1024 and ECDH over P-384, combined with SHA3-256 under the label `MLKEM1024-P384`. Public key and ciphertext 1665 bytes, secret key a 32-byte seed, shared secret 32 bytes. Also at `kxco-post-quantum/ml-kem-1024-p384`. It wraps `ml_kem1024_p384` from `@noble/post-quantum` 0.7.1, already the pinned version, so no dependency changes.
 
@@ -11,6 +11,8 @@
 - **Documents.** `AGILITY.md` and `MIGRATION.md` point hybrid key establishment at `mlKem1024P384` instead of a home-made `deriveSeed` combination. The CBOM, `CRYPTO-INVENTORY.md`, `CONFORMANCE.md`, `DEPENDENCIES.md` and the README list it. `CRYPTO-INVENTORY.md` now states where encapsulation randomness comes from.
 
 - **Release signing uses ML-DSA-87 only.** `scripts/sign-release.mjs` refuses to sign when `KXCO_RELEASE_SEED_87` is not set, instead of falling back to the ML-DSA-65 key that signed releases before 1.9.0. Those earlier releases stay verifiable against `release-signing-key.pub.hex`. The evidence workflow no longer passes the ML-DSA-65 seed, and the CBOM no longer lists ML-DSA-65 as a release signature.
+- **Security reports go to hello@kxco.ai.** `SECURITY.md`, the README, `AUDIT.md` and `LICENCE-PRODUCT.md` now give hello@kxco.ai or a private security advisory, as <https://kxco.ai/security> does. `SECURITY.md` also states which Dependabot updates merge on their own once reviewed and which are left for a person.
+- **Governance and a style check.** `GOVERNANCE.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1) and `ROADMAP.md` are new. `npm run lint` runs `scripts/check-style.mjs`, which has no dependencies: it enforces the ESM-only rule, bans `var` and tab indentation, and requires a final newline. CI runs it on every pull request and every push to `main`.
 
 ## 1.13.0 (2026-10-29)
 
