@@ -1,9 +1,11 @@
 # Security Policy
 
 ## Reporting a vulnerability
-Email **john@knightsbridgelaw.com**. Do not open public issues for security reports.
-PGP key available on request. We credit reporters in `CHANGELOG.md` unless they
-request otherwise.
+Email **hello@kxco.ai**, or open a
+[private security advisory](https://github.com/KnightsbridgeAIQ/kxco-post-quantum/security/advisories/new).
+Do not open public issues for security reports. To sign or encrypt a report,
+sign it with your own key and say so, and we will respond in kind. We credit
+reporters in `CHANGELOG.md` unless they request otherwise.
 
 Acknowledgement within **2 business days**. Triage decision within **5 business days**.
 
@@ -32,7 +34,7 @@ Out of scope (report upstream to https://github.com/paulmillr/noble-post-quantum
 ## Algorithms used
 - ML-DSA-87 and ML-DSA-65: NIST FIPS 204 (lattice signatures)
 - ML-KEM-1024 and ML-KEM-768: NIST FIPS 203 (key encapsulation)
-- SLH-DSA-SHA2-192s — NIST FIPS 205 (hash-based signatures)
+- SLH-DSA-SHA2-192s: NIST FIPS 205 (hash-based signatures)
 - HMAC-SHA-256
 - HKDF-SHA-512 (RFC 5869)
 
@@ -43,15 +45,23 @@ the cryptography change without a release of this package, which is not a
 property we are willing to give up for convenience. Every GitHub Action in our
 workflows is pinned by 40-character commit SHA for the same reason.
 
-Updates are proposed, never automatic. Dependabot opens pull requests weekly for
-both npm and GitHub Actions, and Dependabot security updates are enabled at the
-repository level so an advisory does not wait for the Monday run. The
-configuration is in [.github/dependabot.yml](.github/dependabot.yml).
+No update merges without a person's approval. Dependabot opens pull requests
+weekly for both npm and GitHub Actions, and Dependabot security updates are
+enabled at the repository level so an advisory does not wait for the Monday
+run. The configuration is in [.github/dependabot.yml](.github/dependabot.yml).
+A bump is set to merge on its own, once branch protection is satisfied by an
+approving review and the required checks (which include the ACVP conformance
+jobs), when its title gives two versions with the same major version and, for
+a 0.x package, the same minor version. A major bump, a minor bump of a 0.x
+package, or a title the rule cannot read is left for a person to merge. The
+rule is in
+[.github/workflows/dependabot-automerge.yml](.github/workflows/dependabot-automerge.yml).
 
-A dependency bump is not merged on the strength of a green test run alone. A
-change to `@noble/post-quantum` is a change to the primitives themselves, so it
-is gated on the full conformance evidence regenerating clean: the NIST ACVP
-vectors and the cross-implementation interoperability matrix, both described in
+A dependency bump is not merged on unit tests alone. A change to
+`@noble/post-quantum` is a change to the primitives themselves, so its pull
+request runs a subsample of NIST's ACVP vectors, which must pass before it
+merges, and also runs the cross-implementation interoperability matrix. The
+full vector set and the same matrix run weekly. Both are described in
 [CONFORMANCE.md](CONFORMANCE.md).
 
 Each release publishes a CycloneDX SBOM as a GitHub Release asset, at
