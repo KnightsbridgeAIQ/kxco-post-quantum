@@ -21,8 +21,8 @@
 //   import { mlDsa87 } from 'kxco-post-quantum'
 //   mlDsa87.verify(publicKeyBytes, fileBytes, sigHex)
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { mlDsa87 } from '../src/index.js'
+import { readFileSync } from 'node:fs'
+import { signFiles } from './sign-release-lib.mjs'
 
 const files = process.argv.slice(2)
 if (files.length === 0) {
@@ -40,28 +40,18 @@ if (!/^[0-9a-f]{64}$/i.test(hex)) {
   process.exit(2)
 }
 
-const set = mlDsa87
-const name = 'ML-DSA-87'
-const pubFile = '../release-signing-key-87.pub.hex'
-const kp = mlDsa87.keypairFromMaster(Buffer.from(hex, 'hex'), 'kxco-release-signing-87-v1')
-
 // The published public key is committed to the repository. If the seed in CI
 // ever stops matching it, every signature would verify against a key nobody
-// has, which is worse than not signing. Fail instead.
-const expected = readFileSync(new URL(pubFile, import.meta.url), 'utf8').trim()
-const actual = Buffer.from(kp.publicKey).toString('hex')
-if (actual !== expected) {
-  console.error(`the seed does not derive the published ${name} release signing key; refusing to sign`)
+// has, which is worse than not signing. signFiles refuses in that case.
+const expected = readFileSync(new URL('../release-signing-key-87.pub.hex', import.meta.url), 'utf8')
+
+let written
+try {
+  written = signFiles({ seedHex: hex, expectedPublicKeyHex: expected, files })
+} catch (err) {
+  console.error(err.message)
   process.exit(1)
 }
-
-for (const file of files) {
-  const bytes = readFileSync(file)
-  const sig = set.sign(kp.secretKey, bytes)
-  if (set.verify(kp.publicKey, bytes, sig) !== true) {
-    console.error(`${file}: signature did not verify immediately after signing, refusing to publish it`)
-    process.exit(1)
-  }
-  writeFileSync(`${file}.sig`, sig + '\n')
-  console.log(`  ${file}.sig  (${sig.length / 2} bytes, ${name}, verified)`)
+for (const { file, bytes } of written) {
+  console.log(`  ${file}  (${bytes} bytes, ML-DSA-87, verified)`)
 }

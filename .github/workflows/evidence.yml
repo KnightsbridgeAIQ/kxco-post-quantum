@@ -186,6 +186,7 @@ jobs:
         # cites it as a permanent URL. A missing asset must fail the run.
         env:
           GH_TOKEN: ${{ github.token }}
+          KXCO_RELEASE_SEED_87: ${{ secrets.KXCO_RELEASE_SEED_87 }}
           TAG: ${{ github.event.release.tag_name || github.ref_name }}
         run: |
           cd dist/evidence
@@ -205,11 +206,25 @@ jobs:
           cp dist/evidence/05b-cbom.cyclonedx.json cbom.cyclonedx.json
           gh release upload "$TAG" cbom.cyclonedx.json --clobber
 
-          # The bundle is attached, so the release can stop being a draft. Until
-          # this runs, releases/latest still points at the last release that has
-          # its evidence, which is the behaviour the README's permanent URL needs.
-          # Idempotent: both matrix legs run it and the second is a no-op.
-          gh release edit "$TAG" --draft=false
+          # The release stays a draft until the CBOM's detached ML-DSA-87
+          # signature and the key that verifies it are on it, so no one can
+          # fetch a published CBOM that cannot yet be checked. Only the node24
+          # leg signs it and takes the draft flag off: the two legs build
+          # byte-identical CBOMs, one signature is enough, and if the node22 leg
+          # could publish first the release would go out before the signature.
+          # If signing or either upload fails, the step fails and the release
+          # stays a draft.
+          if [ "${{ matrix.node }}" = "24.x" ]; then
+            node scripts/sign-release.mjs cbom.cyclonedx.json
+            gh release upload "$TAG" cbom.cyclonedx.json.sig --clobber
+            gh release upload "$TAG" release-signing-key-87.pub.hex release-signing-key.pub.hex --clobber
+
+            # The bundle, the CBOM, its signature and the verifying key are
+            # attached, so the release can stop being a draft. Until this runs,
+            # releases/latest still points at the last release that has its
+            # evidence, which is the behaviour the README's permanent URL needs.
+            gh release edit "$TAG" --draft=false
+          fi
 
       # Attach SLSA provenance for the bundle, as a file on the release rather
       # than only in GitHub's attestation store. An assessor reading the release

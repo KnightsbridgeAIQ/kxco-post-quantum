@@ -113,7 +113,7 @@ export const ASSETS = [
       at('src/ml-dsa-87.js', 'ml_dsa87'), at('src/seed.js', 'ml_dsa87'),
       at('src/jws.js', "'ML-DSA-87'"), at('src/webhook.js', 'mlDsa87Sign'),
       at('src/_native.node.js', "nodeName: 'ml-dsa-87'"),
-      at('scripts/sign-release.mjs', 'mlDsa87.keypairFromMaster'),
+      at('scripts/sign-release-lib.mjs', 'mlDsa87.keypairFromMaster'),
     ],
   },
   {
@@ -330,7 +330,7 @@ export function readSources(root = ROOT) {
   const files = readdirSync(join(root, 'src'))
     .filter((f) => f.endsWith('.js'))
     .map((f) => 'src/' + f)
-  files.push('scripts/sign-release.mjs')
+  files.push('scripts/sign-release-lib.mjs')
   return files.map((location) => ({ location, text: readFileSync(join(root, location), 'utf8') }))
 }
 
