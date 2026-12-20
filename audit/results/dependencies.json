@@ -1,7 +1,7 @@
 {
   "subject": {
     "package": "kxco-post-quantum",
-    "version": "1.14.0"
+    "version": "1.15.0"
   },
   "review": {
     "reviewedAt": "2026-09-01",
@@ -22,8 +22,8 @@
     }
   },
   "runtime": {
-    "node": "v24.15.0",
-    "platform": "win32-x64"
+    "node": "v26.15.1",
+    "platform": "linux-x64"
   },
   "totals": {
     "passed": 59,
@@ -36,13 +36,13 @@
   "devPackages": [
     {
       "name": "fast-check",
-      "version": "4.11.0",
+      "version": "4.11.1",
       "licence": "MIT",
       "why": "Property-based tests in test/property.test.js. Generates inputs for each primitive and shrinks a failure to its smallest case.",
       "used": "test/property.test.js only. Never imported by src/ or any published entry point.",
-      "provenance": "SLSA provenance on the registry, repository dubzzz/fast-check. 4.11.0 was built from 60d68ef, the commit the v4.11.0 tag names. It adds options to switch off default and global plugins and lets asyncProperty take a synchronous predicate; pure-rand ^8 stays its only dependency.",
+      "provenance": "SLSA provenance on the registry, repository dubzzz/fast-check. 4.11.1 was built from a20ed6a, the commit the v4.11.1 tag names, on the upstream maintenance branch. It fixes one bug, an adapted random generator that was not cloned (upstream PR 7843); pure-rand ^8 stays its only dependency.",
       "reachable": false,
-      "resolvedVersion": "4.11.0",
+      "resolvedVersion": "4.11.1",
       "checks": {
         "versionOk": true,
         "licenceOk": true,
