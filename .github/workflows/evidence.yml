@@ -253,4 +253,12 @@ jobs:
           TAG="v$(node -p "require('./package.json').version")"
           node scripts/sign-release.mjs "evidence-node${{ matrix.node }}.zip"
           gh release upload "$TAG" "evidence-node${{ matrix.node }}.zip.sig" --clobber
+          # The loose CBOM gets its own detached ML-DSA-87 signature, so a buyer
+          # who fetches only cbom.cyclonedx.json can check who issued it without
+          # downloading the evidence bundle. Only the node24 leg signs it: the two
+          # legs build byte-identical CBOMs, and one signature is enough.
+          if [ "${{ matrix.node }}" = "24.x" ]; then
+            node scripts/sign-release.mjs cbom.cyclonedx.json
+            gh release upload "$TAG" cbom.cyclonedx.json.sig --clobber
+          fi
           gh release upload "$TAG" release-signing-key-87.pub.hex release-signing-key.pub.hex --clobber

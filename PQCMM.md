@@ -1,3 +1,4 @@
+| CBOM signature, ML-DSA-87, detached | `releases/latest/download/cbom.cyclonedx.json.sig` |
 # PQC Maturity Model self-assessment
 
 PKI Consortium PQC Maturity Model (PQCMM), assessed against the model as

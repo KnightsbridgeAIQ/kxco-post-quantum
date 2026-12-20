@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+**The CBOM carries its own signature.** From the next release, `cbom.cyclonedx.json` on each GitHub Release has a detached ML-DSA-87 signature beside it, `cbom.cyclonedx.json.sig`, made with the release signing key in `release-signing-key-87.pub.hex`. Until now the CBOM was signed only as part of the evidence bundle, so checking it meant downloading the bundle. Verify with `mlDsa87.verify(publicKeyBytes, cbomBytes, sigHex)`.
+
 ## 1.14.0 (2026-12-07)
 
 **A hybrid KEM, `mlKem1024P384`.** MLKEM1024-P384 from draft-irtf-cfrg-concrete-hybrid-kems-04, section 4.3: ML-KEM-1024 and ECDH over P-384, combined with SHA3-256 under the label `MLKEM1024-P384`. Public key and ciphertext 1665 bytes, secret key a 32-byte seed, shared secret 32 bytes. Also at `kxco-post-quantum/ml-kem-1024-p384`. It wraps `ml_kem1024_p384` from `@noble/post-quantum` 0.7.1, already the pinned version, so no dependency changes.
