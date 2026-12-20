@@ -124,7 +124,7 @@ answer is the PKCS#11 path in `kxco-pq-hsm`, not an algorithm choice here.
 |---|---|---|---|
 | 1 | CBOM maintained | Yes, from 1.9.0 | A CycloneDX 1.6 CBOM ships on every release from 1.9.0 at `releases/latest/download/cbom.cyclonedx.json` and inside the ML-DSA-signed evidence bundle. It carries each algorithm with its OID, NIST category, usage purpose and protocol context; key, signature, ciphertext and seed sizes per field, in bits; and the file and line where the source uses it. It includes what the package executes but does not offer (the native backend's capability probes) and the classical release layer (the npm registry and Sigstore signatures, both ECDSA). It is maintained by construction: `scripts/build-cbom.mjs` reconciles it against `src/` and the build fails if the source uses an algorithm it does not declare, or if a declared use has gone. |
 | 2 | Zero-legacy capability across every in-scope component | **Not determined** | Not assessed against the model's wording, which extends to boot, firmware update signing, hardware-bound operations and internal diagnostics. Claiming it without that determination would be an overclaim. |
-| 3 | Symmetric and hash strengths adequate beyond CRQC availability | Yes | SHA-256 for key identifiers and webhook HMAC, SHA-512 under HKDF for seed derivation, via `@noble/hashes` 2.4.0. Per-use detail in `CRYPTO-INVENTORY.md`. |
+| 3 | Symmetric and hash strengths adequate beyond CRQC availability | Yes | SHA-256 for key identifiers and webhook HMAC, SHA-512 under HKDF for seed derivation, via `@noble/hashes` 2.5.0. Per-use detail in `CRYPTO-INVENTORY.md`. |
 | 4 | Hybrid and composite support documented, with contexts | Partial | Hybrid is documented: `webhook` performs HMAC plus ML-DSA delivery signing, ML-DSA-87 or ML-DSA-65 as the key decides, and `deriveSeed` exists to combine an ML-KEM shared secret with a classical secret through a KDF. Composite, in the algorithm-fused sense, is not supported and is not currently stated as unsupported. |
 
 ## Level 5, Optimized: NOT MET
@@ -134,7 +134,7 @@ answer is the PKCS#11 path in `kxco-pq-hsm`, not an algorithm choice here.
 | 1 | Quantum-safe by default, legacy requires explicit enablement | Yes | There is no classical algorithm to fall back to. From 1.9.0 the default signature set is ML-DSA-87, Category 5, and the default key encapsulation set is ML-KEM-768, Category 3. |
 | 2 | Benchmarked and tuned against operational requirements | Yes | `BENCHMARKS.md`. Two figures stated rather than hidden: ML-DSA signing keeps a rejection-sampling tail on either backend, and SLH-DSA-SHA2-192s signs in seconds rather than milliseconds. |
 | 3 | Primarily follows standards from a recognised body | Yes | FIPS 203, 204 and 205. |
-| 4 | **Independently verified or certified** | **No** | No FIPS 140 validation. No Common Criteria evaluation. The underlying `@noble/post-quantum` 0.7.1 has no published third-party formal security analysis covering the implemented PQC algorithms, so the library-based route in the model's wording is not available either. |
+| 4 | **Independently verified or certified** | **No** | No FIPS 140 validation. No Common Criteria evaluation. The underlying `@noble/post-quantum` 0.8.0 has no published third-party formal security analysis covering the implemented PQC algorithms, so the library-based route in the model's wording is not available either. |
 
 Criterion 4 is the binding constraint and it cannot be closed by documentation.
 It requires a paid engagement: a CAVP or CMVP validation through an accredited
@@ -148,12 +148,12 @@ The model requires this record to accompany an assessment.
 - **Evidence method.** Documentation review, plus the published evidence
   manifest, plus verification of the licence state of every published package
   against the public npm registry on 2026-10-08.
-- **Cryptographic library.** `@noble/post-quantum` 0.7.1 and `@noble/hashes`
-  2.4.0 in the JavaScript backend; `node:crypto` on OpenSSL 3.5.8 in the native
+- **Cryptographic library.** `@noble/post-quantum` 0.8.0 and `@noble/hashes`
+  2.5.0 in the JavaScript backend; `node:crypto` on OpenSSL 3.5.8 in the native
   backend. Both versions are recorded in the manifest. `@noble/post-quantum` is
   maintained, and its PQC support is confirmed from its public repository. It
   has **not** been independently audited. The dependency is pinned at exactly
-  0.7.1. An earlier version of this assessment said 0.7.1 regressed SLH-DSA. It did
+  0.8.0. An earlier version of this assessment said 0.7.1 regressed SLH-DSA. It did
   not: the fault was in our own ACVP runner, as the CHANGELOG records.
 - **Reproduction attempts.** All conformance, interop, test and SBOM steps in
   the manifest ran in CI from a clean tree at commit `45ad12b`, the `v1.9.0`

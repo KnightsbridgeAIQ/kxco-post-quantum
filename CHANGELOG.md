@@ -6,6 +6,13 @@
 
 - **Test.** `test/cbom-signature.test.js` signs the CBOM the build produces with a throwaway ML-DSA-87 key and verifies the detached signature, with controls for a changed CBOM, a different key and a seed that does not derive the expected key. The signing logic moved to `scripts/sign-release-lib.mjs` so the test can run it; `scripts/sign-release.mjs` still refuses any seed that does not derive the committed release key.
 
+**`@noble/post-quantum` 0.8.0, with `@noble/hashes` and `@noble/curves` 2.5.0.** 0.8.0 unrolls the ML-KEM and ML-DSA NTTs; upstream reports speed-ups of up to 15 times. The 39 pinned vectors still match bit for bit, so the outputs they pin are unchanged. `@noble/hashes` is pinned at 2.5.0, the version 0.8.0 requires, so the tree holds one copy of each package, and `@noble/ciphers` has left it.
+
+- **Wrong-length signatures.** 0.8.0's ML-DSA and SLH-DSA `verify()` throw on a wrong-length signature where 0.7.1 returned false. This package's own `verify` functions, and the FIPS module's verify service, catch the throw and still return false; `test/fips.test.js` now checks that a wrong-length signature returns false and leaves the module operational. The raw noble objects this package re-exports, `mlDsa.ml_dsa65`, `mlDsa87.ml_dsa87` and `slhDsa.slh_dsa_sha2_192s`, now throw, as 0.8.0 does. A caller who verifies through them directly sees that change.
+- **FIPS module.** `src/fips/vendor/` is re-copied from the new pins by `scripts/vendor-fips.mjs`. 0.8.0's ML-DSA and ML-KEM import nothing from `@noble/curves`, so no curves code is inside the boundary, and it holds 9 noble code files instead of 13.
+- **Dependency review.** `audit/dependency-review.json` covers the new versions. `@noble/curves` is now reached only through `hybrid.js`, for the P-384 half of `mlKem1024P384`. The audit reports 59 checks passed, 0 failed.
+- **Corrections.** `AUDIT.md` gave 0.7.0's integrity hash under the 0.7.1 label; it now gives 0.8.0's. `conformance/acvts/README.md` said the September 2026 ACVTS sessions ran on 0.7.1; v1.7.2 pinned 0.7.0. `DEPENDENCIES.md` listed the noble packages at 2.3.0.
+
 ## 1.14.0 (2026-12-07)
 
 **A hybrid KEM, `mlKem1024P384`.** MLKEM1024-P384 from draft-irtf-cfrg-concrete-hybrid-kems-04, section 4.3: ML-KEM-1024 and ECDH over P-384, combined with SHA3-256 under the label `MLKEM1024-P384`. Public key and ciphertext 1665 bytes, secret key a 32-byte seed, shared secret 32 bytes. Also at `kxco-post-quantum/ml-kem-1024-p384`. It wraps `ml_kem1024_p384` from `@noble/post-quantum` 0.7.1, already the pinned version, so no dependency changes.

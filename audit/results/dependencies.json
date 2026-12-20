@@ -1,7 +1,7 @@
 {
   "subject": {
     "package": "kxco-post-quantum",
-    "version": "1.11.1"
+    "version": "1.14.0"
   },
   "review": {
     "reviewedAt": "2026-09-01",
@@ -22,27 +22,27 @@
     }
   },
   "runtime": {
-    "node": "v26.1.0",
+    "node": "v24.15.0",
     "platform": "win32-x64"
   },
   "totals": {
-    "passed": 63,
+    "passed": 59,
     "failed": 0,
     "skipped": 0
   },
-  "productionDependencies": 4,
+  "productionDependencies": 3,
   "devDependencies": 3,
   "devTree": 8,
   "devPackages": [
     {
       "name": "fast-check",
-      "version": "4.10.2",
+      "version": "4.11.0",
       "licence": "MIT",
       "why": "Property-based tests in test/property.test.js. Generates inputs for each primitive and shrinks a failure to its smallest case.",
       "used": "test/property.test.js only. Never imported by src/ or any published entry point.",
-      "provenance": "SLSA provenance on the registry, repository dubzzz/fast-check.",
+      "provenance": "SLSA provenance on the registry, repository dubzzz/fast-check. 4.11.0 was built from 60d68ef, the commit the v4.11.0 tag names. It adds options to switch off default and global plugins and lets asyncProperty take a synchronous predicate; pure-rand ^8 stays its only dependency.",
       "reachable": false,
-      "resolvedVersion": "4.10.2",
+      "resolvedVersion": "4.11.0",
       "checks": {
         "versionOk": true,
         "licenceOk": true,
@@ -116,13 +116,13 @@
     },
     {
       "name": "fast-uri",
-      "version": "3.1.8",
+      "version": "3.1.9",
       "licence": "BSD-3-Clause",
       "why": "URI parsing and resolution for $id and $ref inside ajv.",
       "used": "Through ajv only.",
-      "provenance": "Registry signature; no SLSA provenance attestation on the registry. Repository fastify/fast-uri.",
+      "provenance": "Registry signature and, from 3.1.9, an SLSA provenance attestation. Repository fastify/fast-uri. 3.1.9 stops percent-decoding the scheme and rejects a host holding characters RFC 3986 does not allow.",
       "reachable": false,
-      "resolvedVersion": "3.1.8",
+      "resolvedVersion": "3.1.9",
       "checks": {
         "versionOk": true,
         "licenceOk": true,
@@ -174,7 +174,7 @@
   "signatures": {
     "invalid": 0,
     "missing": 0,
-    "productionTree": 4
+    "productionTree": 3
   },
   "reachability": {
     "entryPoints": [
@@ -183,15 +183,17 @@
       "./ml-dsa-87",
       "./ml-kem",
       "./ml-kem-1024",
+      "./ml-kem-1024-p384",
       "./slh-dsa",
       "./derive",
       "./webhook",
       "./kid",
       "./seed",
       "./jws",
-      "./backend"
+      "./backend",
+      "./fips"
     ],
-    "filesWalked": 39,
+    "filesWalked": 57,
     "packagesReached": [
       "@noble/curves",
       "@noble/hashes",
@@ -204,7 +206,7 @@
   "packages": [
     {
       "name": "@noble/post-quantum",
-      "version": "0.7.1",
+      "version": "0.8.0",
       "licence": "MIT",
       "why": "The FIPS 203, 204 and 205 primitives. This package is the wrapper around it: parameter-set selection, FIPS 204 context strings, key derivation, fingerprinting and a native backend, none of which change the primitive arithmetic.",
       "used": [
@@ -216,16 +218,17 @@
         "ml_kem1024",
         "slh_dsa_sha2_128f",
         "slh_dsa_sha2_192s",
-        "slh_dsa_shake_256f"
+        "slh_dsa_shake_256f",
+        "ml_kem1024_p384"
       ],
       "externalAudit": "none",
-      "auditNote": "Self-audited by the maintainer at 0.6.1 in Apr 2026; 0.7.1 is not covered by any audit. No independent audit. This is the reason conformance/ exists in this repository: every parameter set is checked against NIST's own ACVP vectors and cross-checked against liboqs, Bouncy Castle and dilithium-py/kyber-py in both directions, so the primitive is evidenced here rather than taken on the dependency's word.",
+      "auditNote": "Self-audited by the maintainer at 0.6.1 in Apr 2026; 0.8.0 is not covered by any audit. No independent audit. This is the reason conformance/ exists in this repository: every parameter set is checked against NIST's own ACVP vectors and cross-checked against liboqs, Bouncy Castle and dilithium-py/kyber-py in both directions, so the primitive is evidenced here rather than taken on the dependency's word.",
       "pinning": "exact",
       "pinningNote": "Pinned exactly, not caret-ranged, so every bump passes the ACVP and interoperability gate. An earlier note said 0.7.1 regressed nine NIST SLH-DSA verify vectors; that was a fault in our ACVP runner, not in 0.7.1.",
       "reachable": true,
-      "resolvedVersion": "0.7.1",
-      "resolved": "https://registry.npmjs.org/@noble/post-quantum/-/post-quantum-0.7.1.tgz",
-      "integrity": "sha512-+P9981IiAnVh+rmcubozzVwrEy3XsN/tMhTnvsjV9VDaYpOnNCqWqKo2FLWxbu92YHfjGIlE5XnW175UK+ln+Q==",
+      "resolvedVersion": "0.8.0",
+      "resolved": "https://registry.npmjs.org/@noble/post-quantum/-/post-quantum-0.8.0.tgz",
+      "integrity": "sha512-9ce7fJde2iItyW7zUS4GH3d3xhOshmLs9+a7Lv1nKyNELuLs0ylq9+wT6ASuERGjac0wH0MqaNlMcCAJRDYAtw==",
       "reachableNow": true,
       "checks": {
         "versionOk": true,
@@ -236,7 +239,7 @@
     },
     {
       "name": "@noble/hashes",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "licence": "MIT",
       "why": "SHA-256, SHA-512, SHAKE and HKDF. Used for key derivation from a master secret, public-key fingerprinting and the hashes FIPS 205 needs.",
       "used": [
@@ -250,9 +253,9 @@
       "pinning": "exact",
       "pinningNote": "Pinned exactly and declared directly rather than inherited, so the version this package uses is visible in its own manifest instead of resolved from a transitive range.",
       "reachable": true,
-      "resolvedVersion": "2.4.0",
-      "resolved": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz",
-      "integrity": "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==",
+      "resolvedVersion": "2.5.0",
+      "resolved": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.5.0.tgz",
+      "integrity": "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==",
       "reachableNow": true,
       "checks": {
         "versionOk": true,
@@ -263,44 +266,23 @@
     },
     {
       "name": "@noble/curves",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "licence": "MIT",
-      "why": "Reached through @noble/post-quantum, not imported here directly. ml-dsa.js takes `abool` from @noble/curves/utils.js, and _crystals.js, which both ML-DSA and ML-KEM are built on, takes `FFTCore` and `reverseBits` from @noble/curves/abstract/fft.js. So it is on the signing and encapsulation path for every parameter set this package exposes.",
+      "why": "Reached through @noble/post-quantum, not imported here directly. From @noble/post-quantum 0.8.0, ML-DSA, ML-KEM and SLH-DSA import nothing from it: their NTTs are unrolled in ml-dsa.js and ml-kem.js, and _crystals.js, which still takes `FFTCore` from @noble/curves/abstract/fft.js, is used only by Falcon, which this package does not expose. It is reached through hybrid.js, which mlKem1024P384 is built on, for ECDH over P-384. src/index.js re-exports mlKem1024P384, so hybrid.js loads with the package.",
       "used": [
-        "abstract/fft.js: FFTCore, reverseBits (via _crystals.js)",
-        "utils.js: abool (via ml-dsa.js)"
+        "nist.js: p384 (via hybrid.js, for mlKem1024P384)",
+        "utils.js: byte and integer helpers (via hybrid.js)",
+        "ed25519.js: x25519, and nist.js: p256, loaded by hybrid.js but not used by this package"
       ],
-      "externalAudit": "Trail of Bits, Feb 2023, at 0.7.3. Kudelski Security, Sep 2023, at 1.2.0. Cure53, Sep 2024, at 1.6.0. Self-audited at 2.2.0 in Apr 2026.",
-      "auditNote": "The most heavily reviewed package in the tree, and it is on the hot path rather than idle in it. Three independent firms across four years: Trail of Bits, Kudelski Security and Cure53. The reachability check in run-audit.mjs established this rather than the manifest: nothing in this package's own source names @noble/curves.",
+      "externalAudit": "Trail of Bits, Feb 2023, at 0.7.3. Kudelski Security, Sep 2023, at 1.2.0. Cure53, Sep 2024, at 1.6.0. Trail of Bits, Aug 2026, at 2.3.0, scope everything. Self-audited at 2.2.0 in Apr 2026.",
+      "auditNote": "The most heavily reviewed package in the tree. From @noble/post-quantum 0.8.0 it is off the ML-DSA, ML-KEM and SLH-DSA path and on the hybrid KEM's P-384 path only. The reachability check in run-audit.mjs established this rather than the manifest: nothing in this package's own source names @noble/curves.",
       "pinning": "transitive",
-      "pinningNote": "Resolved from @noble/post-quantum 0.7.1's exact 2.4.0 requirement and locked in package-lock.json.",
+      "pinningNote": "Resolved from @noble/post-quantum 0.8.0's exact 2.5.0 requirement and locked in package-lock.json.",
       "reachable": true,
-      "resolvedVersion": "2.4.0",
-      "resolved": "https://registry.npmjs.org/@noble/curves/-/curves-2.4.0.tgz",
-      "integrity": "sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==",
+      "resolvedVersion": "2.5.0",
+      "resolved": "https://registry.npmjs.org/@noble/curves/-/curves-2.5.0.tgz",
+      "integrity": "sha512-5PmvPl+TYtKIANX9oGbLxmwjRI2LDwO4jtu5KdHZxm+jVKpRcs8BGlBj3kZjIPkYnVMyEzEzdSXHtsuhcMuidQ==",
       "reachableNow": true,
-      "checks": {
-        "versionOk": true,
-        "licenceOk": true,
-        "scriptOk": true,
-        "reachOk": true
-      }
-    },
-    {
-      "name": "@noble/ciphers",
-      "version": "2.4.0",
-      "licence": "MIT",
-      "why": "Not used by this package. Transitive dependency of @noble/post-quantum.",
-      "used": [],
-      "externalAudit": "Cure53, Sep 2024, at version 1.0.0, funded by OpenSats. Self-audited at 2.2.0 in Apr 2026.",
-      "auditNote": "Present but not reachable from this package's published surface.",
-      "pinning": "transitive",
-      "pinningNote": "Resolved from @noble/post-quantum 0.7.1's exact 2.4.0 requirement and locked in package-lock.json.",
-      "reachable": false,
-      "resolvedVersion": "2.4.0",
-      "resolved": "https://registry.npmjs.org/@noble/ciphers/-/ciphers-2.4.0.tgz",
-      "integrity": "sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==",
-      "reachableNow": false,
       "checks": {
         "versionOk": true,
         "licenceOk": true,
@@ -582,26 +564,6 @@
     },
     {
       "name": "@noble/curves reachability matches the review",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "@noble/ciphers is at the reviewed version",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "@noble/ciphers licence is allowed",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "@noble/ciphers runs no install script",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "@noble/ciphers reachability matches the review",
       "ok": true,
       "detail": ""
     },
