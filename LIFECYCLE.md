@@ -67,7 +67,7 @@ proving that at stage 1 for exactly this reason.
 
 ## Blocking supplier dependency
 
-**The dependency.** `@noble/post-quantum`, pinned at exactly 0.7.1, supplies
+**The dependency.** `@noble/post-quantum`, pinned at exactly 0.8.0, supplies
 the FIPS 203/204/205 arithmetic. This package does not reimplement it.
 
 **Why it is a blocker and not just a dependency.** It is the one package in the
@@ -97,8 +97,9 @@ this repository's ACVP runner, as the CHANGELOG records.
 audit, and that is on the roadmap rather than done. See below.
 
 **Second-order dependency, disclosed.** `@noble/curves` is not imported by name
-anywhere in this package and is on the hot path regardless: both ML-DSA and
-ML-KEM reach it through the primitives. That was established by a reachability
+anywhere in this package. Up to `@noble/post-quantum` 0.7.1 both ML-DSA and
+ML-KEM reached it through the primitives; from 0.8.0 only the hybrid KEM,
+`mlKem1024P384`, does, for P-384. That was established by a reachability
 walk rather than by reading manifests, and it is in
 [DEPENDENCIES.md](DEPENDENCIES.md). It is the most heavily reviewed package in
 the tree.
