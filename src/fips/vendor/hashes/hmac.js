@@ -2,7 +2,7 @@
  * HMAC: RFC2104 message authentication code.
  * @module
  */
-import { abytes, aexists, ahash, aoutput, clean, } from "./utils.js";
+import { abytes, aexists, ahash, aoutput, _checkOutputLength, clean, _digestOutput, _hashOnce, } from './utils.js';
 /**
  * Internal class for HMAC.
  * Accepts any byte key, although RFC 2104 §3 recommends keys at least
@@ -26,19 +26,40 @@ export class _HMAC {
         this.outputLen = this.iHash.outputLen;
         const blockLen = this.blockLen;
         const pad = new Uint8Array(blockLen);
-        // blockLen can be bigger than outputLen
-        pad.set(key.length > blockLen ? hash.create().update(key).digest() : key);
-        for (let i = 0; i < pad.length; i++)
-            pad[i] ^= 0x36;
-        this.iHash.update(pad);
-        // By doing update (processing of the first block) of the outer hash here,
-        // we can re-use it between multiple calls via clone.
-        this.oHash = hash.create();
-        // Undo internal XOR && apply outer XOR
-        for (let i = 0; i < pad.length; i++)
-            pad[i] ^= 0x36 ^ 0x5c;
-        this.oHash.update(pad);
-        clean(pad);
+        let hashedKey;
+        let oHash;
+        try {
+            if (key.length > blockLen) {
+                const keyHash = hash.create();
+                try {
+                    // Use owned storage so cleanup can wipe the intermediate with custom hash adapters.
+                    hashedKey = new Uint8Array(_checkOutputLength(keyHash.outputLen));
+                    keyHash.update(key).digestInto(hashedKey);
+                }
+                finally {
+                    keyHash.destroy();
+                }
+            }
+            pad.set(hashedKey ?? key);
+            for (let i = 0; i < pad.length; i++)
+                pad[i] ^= 0x36;
+            this.iHash.update(pad);
+            // Absorb the first block now so clones inherit the keyed outer hash.
+            this.oHash = oHash = hash.create();
+            for (let i = 0; i < pad.length; i++)
+                pad[i] ^= 0x36 ^ 0x5c;
+            oHash.update(pad);
+        }
+        catch (error) {
+            this.iHash.destroy();
+            oHash?.destroy();
+            throw error;
+        }
+        finally {
+            clean(pad);
+            if (hashedKey)
+                clean(hashedKey);
+        }
     }
     update(buf) {
         aexists(this);
@@ -58,13 +79,13 @@ export class _HMAC {
         this.destroy();
     }
     digest() {
-        const out = new Uint8Array(this.oHash.outputLen);
-        this.digestInto(out);
-        return out;
+        aexists(this);
+        return _digestOutput(this);
     }
     _cloneInto(to) {
         // Create new instance without calling constructor since the key
         // is already in state and we don't know it.
+        const existing = to;
         to ||= Object.create(Object.getPrototypeOf(this), {});
         const { oHash, iHash, finished, destroyed, blockLen, outputLen, canXOF } = this;
         to = to;
@@ -73,8 +94,10 @@ export class _HMAC {
         to.blockLen = blockLen;
         to.outputLen = outputLen;
         to.canXOF = canXOF;
-        to.oHash = oHash._cloneInto(to.oHash);
-        to.iHash = iHash._cloneInto(to.iHash);
+        // Only an existing destination has inner hash states to reuse; a fresh clone must not read
+        // `oHash` / `iHash` (a polluted Object.prototype value would reach the inner _cloneInto()).
+        to.oHash = oHash._cloneInto(existing?.oHash);
+        to.iHash = iHash._cloneInto(existing?.iHash);
         return to;
     }
     clone() {
@@ -87,7 +110,7 @@ export class _HMAC {
     }
 }
 export const hmac = /* @__PURE__ */ (() => {
-    const hmac_ = ((hash, key, message) => new _HMAC(hash, key).update(message).digest());
+    const hmac_ = ((hash, key, message) => _hashOnce(new _HMAC(hash, key), message));
     hmac_.create = (hash, key) => new _HMAC(hash, key);
     return hmac_;
 })();

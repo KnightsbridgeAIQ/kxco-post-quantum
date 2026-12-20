@@ -1,6 +1,6 @@
 # Dependency audit
 
-Four production dependencies. No development dependencies. Every one of them
+Three production dependencies, and development dependencies that never ship. Every one of them
 reviewed by a person, and every mechanical fact in that review re-checked by a
 harness that fails when reality moves away from it.
 
@@ -12,7 +12,7 @@ npm run audit:deps
 - Harness: [audit/run-audit.mjs](audit/run-audit.mjs)
 - Report: `audit/results/dependencies.json`, published as a CI artefact
 
-Current result: **26 checks passed, 0 failed, 0 skipped.**
+Current result: **59 checks passed, 0 failed, 0 skipped.**
 
 ---
 
@@ -20,12 +20,11 @@ Current result: **26 checks passed, 0 failed, 0 skipped.**
 
 | Package | Version | Licence | Pinning | On the code path | Independently reviewed by |
 |---|---|---|---|---|---|
-| `@noble/post-quantum` | 0.7.1 | MIT | exact | yes | maintainer self-audit at 0.6.1, Apr 2026 |
-| `@noble/hashes` | 2.3.0 | MIT | exact | yes | Cure53, Jan 2022 |
-| `@noble/curves` | 2.3.0 | MIT | transitive | yes | Trail of Bits, Feb 2023; Kudelski Security, Sep 2023; Cure53, Sep 2024 |
-| `@noble/ciphers` | 2.3.0 | MIT | transitive | no | Cure53, Sep 2024 |
+| `@noble/post-quantum` | 0.8.0 | MIT | exact | yes | maintainer self-audit at 0.6.1, Apr 2026 |
+| `@noble/hashes` | 2.5.0 | MIT | exact | yes | Cure53, Jan 2022 |
+| `@noble/curves` | 2.5.0 | MIT | transitive | yes | Trail of Bits, Feb 2023; Kudelski Security, Sep 2023; Cure53, Sep 2024; Trail of Bits, Aug 2026 |
 
-One maintainer publishes all four, and all four carry a verified npm registry
+One maintainer publishes all three, and all three carry a verified npm registry
 signature and a verified SLSA provenance attestation, with nothing invalid and
 nothing missing across the installed tree. Nothing in the tree runs code at
 install time, and `npm audit` reports no advisory at any severity.
@@ -59,21 +58,20 @@ transitive range. The 2022 Cure53 scope covered everything except `blake3`,
 `sha3-addons`, `sha1` and `argon2`; none of those four are used here.
 
 **`@noble/curves`** is not named anywhere in this package's source. It arrives
-through `@noble/post-quantum`, and it is on the hot path: `ml-dsa.js` takes
-`abool` from `@noble/curves/utils.js`, and `_crystals.js`, which both ML-DSA and
-ML-KEM are built on, takes `FFTCore` and `reverseBits` from
-`@noble/curves/abstract/fft.js`. So every signature and every encapsulation this
-package performs runs through it. From 1.14.0 `mlKem1024P384` also runs `p384`
-from `@noble/curves/nist.js`, reached through `hybrid.js` in
-`@noble/post-quantum`.
+through `@noble/post-quantum`. Up to 0.7.1 every signature and encapsulation ran
+through it, because `_crystals.js` took its NTT from `@noble/curves/abstract/fft.js`.
+From 0.8.0 the ML-KEM and ML-DSA NTTs are unrolled in `ml-kem.js` and `ml-dsa.js`,
+and ML-DSA, ML-KEM and SLH-DSA import nothing from it. It is now reached only
+through `hybrid.js`, which `mlKem1024P384` is built on: `p384` from
+`@noble/curves/nist.js` for the ECDH half, and byte and integer helpers from
+`@noble/curves/utils.js`.
 
 That was established by the reachability walk, not by reading manifests. It is
-also the most heavily reviewed package in the tree: three independent firms
-across four years.
+also the most heavily reviewed package in the tree: three firms across four
+years, Trail of Bits twice.
 
-**`@noble/ciphers`** arrives the same way and is the one package in the tree that
-nothing here reaches. It is present in `node_modules` and absent from every code
-path from every published entry point.
+**`@noble/ciphers`** was in the tree up to `@noble/post-quantum` 0.7.1 and nothing
+here reached it. 0.8.0 no longer depends on it.
 
 ## What the harness checks
 

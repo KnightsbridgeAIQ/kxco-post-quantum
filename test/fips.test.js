@@ -77,6 +77,10 @@ test('a signed module passes its self-tests and offers every service', needsEntr
     assert.equal(fips.verify(alg, kp.publicKey, 'message', sig, { context: 'ctx' }), true)
     assert.equal(fips.verify(alg, kp.publicKey, 'message', sig), false, 'a context-bound signature must not verify without it')
     assert.equal(fips.verify(alg, kp.publicKey, 'other', sig, { context: 'ctx' }), false)
+    // @noble/post-quantum 0.8.0 throws on a wrong-length signature where 0.7.1
+    // returned false. The service still answers false and stays operational.
+    assert.equal(fips.verify(alg, kp.publicKey, 'message', sig.subarray(0, -1), { context: 'ctx' }), false)
+    assert.equal(fips.status().state, 'operational')
     const again = fips.keypairFromSeed(alg, kp.seed)
     assert.deepEqual(again.publicKey, kp.publicKey)
   }
