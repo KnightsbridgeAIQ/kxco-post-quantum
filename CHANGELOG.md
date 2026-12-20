@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.15.0 (2026-12-20)
 
-**The CBOM carries its own signature.** From the next release, `cbom.cyclonedx.json` on each GitHub Release has a detached ML-DSA-87 signature beside it, `cbom.cyclonedx.json.sig`, made with the release signing key in `release-signing-key-87.pub.hex`. Until now the CBOM was signed only as part of the evidence bundle, so checking it meant downloading the bundle. Verify with `mlDsa87.verify(publicKeyBytes, cbomBytes, sigHex)`. The release stays a draft until the signature and the verifying key are on it, so a CBOM is never public before it can be checked.
+**The CBOM carries its own signature.** From 1.15.0, `cbom.cyclonedx.json` on each GitHub Release has a detached ML-DSA-87 signature beside it, `cbom.cyclonedx.json.sig`, made with the release signing key in `release-signing-key-87.pub.hex`. Until now the CBOM was signed only as part of the evidence bundle, so checking it meant downloading the bundle. Verify with `mlDsa87.verify(publicKeyBytes, cbomBytes, sigHex)`. The release stays a draft until the signature and the verifying key are on it, so a CBOM is never public before it can be checked.
 
 - **Test.** `test/cbom-signature.test.js` signs the CBOM the build produces with a throwaway ML-DSA-87 key and verifies the detached signature, with controls for a changed CBOM, a different key and a seed that does not derive the expected key. The signing logic moved to `scripts/sign-release-lib.mjs` so the test can run it; `scripts/sign-release.mjs` still refuses any seed that does not derive the committed release key.
 
