@@ -1,4 +1,3 @@
-| CBOM signature, ML-DSA-87, detached | `releases/latest/download/cbom.cyclonedx.json.sig` |
 # PQC Maturity Model self-assessment
 
 PKI Consortium PQC Maturity Model (PQCMM), assessed against the model as
@@ -38,6 +37,7 @@ request to us, no expiring artifact.
 | Evidence bundle | `releases/latest/download/evidence-node24.x.zip` |
 | CycloneDX SBOM | `releases/latest/download/sbom.cyclonedx.json` |
 | CycloneDX CBOM | `releases/latest/download/cbom.cyclonedx.json` |
+| CBOM signature, ML-DSA-87, detached | `releases/latest/download/cbom.cyclonedx.json.sig` |
 | In-toto attestation | `releases/latest/download/evidence.intoto.jsonl` |
 | Release signing key, ML-DSA-87, from 1.9.0 | `releases/latest/download/release-signing-key-87.pub.hex` |
 | Release signing key, ML-DSA-65, earlier releases | `releases/latest/download/release-signing-key.pub.hex` |
