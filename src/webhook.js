@@ -89,10 +89,12 @@ function checkV2Field(name, value) {
 
 /**
  * Build the v2 signed envelope. Throws on a context other than "webhook" or
- * "response", or an event or delivery id that is not printable ASCII.
+ * "response", a timestamp that is not a string of decimal digits, or an event
+ * or delivery id that is not printable ASCII.
  */
 export function envelopeV2(context, timestamp, event, deliveryId, rawBody) {
   if (!V2_CONTEXTS.includes(context)) throw new Error('context must be "webhook" or "response"')
+  if (typeof timestamp !== 'string' || !/^[0-9]+$/.test(timestamp)) throw new Error('timestamp must be a string of decimal digits')
   checkV2Field('event', event)
   checkV2Field('deliveryId', deliveryId)
   const head = enc.encode(`${V2_TAG}\n${context}\n${timestamp}\n${event}\n${deliveryId}\n`)
