@@ -65,7 +65,7 @@ components:
       name: X-KXCO-Event
       in: header
       required: true
-      description: Event name. Determines payload schema.
+      description: Event name. Determines payload schema. Covered by both signatures under envelope v2, not under v1.
       schema:
         type: string
         example: payment.settled
@@ -73,10 +73,25 @@ components:
       name: X-KXCO-Delivery
       in: header
       required: true
-      description: Unique delivery ID for idempotency and debugging.
+      description: >
+        Unique delivery ID for idempotency and debugging. Covered by both
+        signatures under envelope v2 (X-KXCO-Envelope: v2), not under v1.
       schema:
         type: string
         format: uuid
+    XKxcoEnvelope:
+      name: X-KXCO-Envelope
+      in: header
+      required: false
+      description: >
+        "v2" marks an envelope v2 delivery, whose signatures cover
+        "kxco-v2\n" + context + "\n" + timestamp + "\n" + event + "\n" +
+        deliveryId + "\n" + raw_body, with context "webhook" for a delivery.
+        Absent means v1, which covers timestamp + "." + raw_body. Any other
+        value is refused. Added in kxco-post-quantum 1.16.0; opt-in for senders.
+      schema:
+        type: string
+        enum: ["v2"]
     XKxcoSignature:
       name: X-KXCO-Signature
       in: header
@@ -163,6 +178,7 @@ paths:
         - $ref: '#/components/parameters/XKxcoTimestamp'
         - $ref: '#/components/parameters/XKxcoEvent'
         - $ref: '#/components/parameters/XKxcoDelivery'
+        - $ref: '#/components/parameters/XKxcoEnvelope'
         - $ref: '#/components/parameters/XKxcoSignature'
         - $ref: '#/components/parameters/XKxcoPqSignature'
         - $ref: '#/components/parameters/XKxcoPqKid'

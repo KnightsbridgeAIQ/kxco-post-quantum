@@ -333,9 +333,11 @@ and the operator selects, as the next section shows.
 
 ### `webhook`: hybrid HMAC + ML-DSA delivery signing
 
-Low-level helpers for the KXCO hybrid webhook pattern: `envelope`, `hmacHex`, `verifyHmac`, `pqSign`, `verifyPq`, `signDelivery`, `verifyDelivery`. HMAC-SHA-256 gives symmetric verification with no library dependency; ML-DSA adds non-repudiation over the same `${timestamp}.${body}` envelope. The full identity/credential surface lives in `kxco-pq-sdk`.
+Low-level helpers for the KXCO hybrid webhook pattern: `envelope`, `envelopeV2`, `hmacHex`, `verifyHmac`, `pqSign`, `verifyPq`, `signDelivery`, `verifyDelivery`. HMAC-SHA-256 gives symmetric verification with no library dependency; ML-DSA adds non-repudiation over the same `${timestamp}.${body}` envelope. The full identity/credential surface lives in `kxco-pq-sdk`.
 
 The key decides the PQ header form. An ML-DSA-87 key signs `ml-dsa-87=<hex>`, and an ML-DSA-65 key signs `ml-dsa-65=<hex>` over the same envelope. `verifyPq` and `verifyDelivery` accept only the form that matches the public key they are given: a header whose prefix names the other set fails, and an ML-DSA-87 key takes no bare-hex form.
+
+**Envelope v2 (1.16.0, opt-in).** `signDelivery({ ..., envelope: 'v2' })` signs `"kxco-v2\n" + context + "\n" + timestamp + "\n" + event + "\n" + deliveryId + "\n" + body` and adds `X-KXCO-Envelope: v2`, so the event and delivery id are covered by both signatures and a webhook (`context: 'webhook'`) cannot pass as a signed API response (`'response'`). `verifyDelivery` reads the envelope from that header, takes `context`, and refuses v1 when given `envelope: 'v2'`. `envelopeV2` builds the bytes. v1 stays the default. `verifyDelivery`'s `kidOk` also requires `pinnedKid` to be the fingerprint of `pqPublicKey`. The format is shared with kxco-post-quantum-webhook and the Go, Python and Rust verifiers in kxco-pq-verifiers, with common vectors in `test/fixtures/envelope-v2-vectors.json`.
 
 ---
 
