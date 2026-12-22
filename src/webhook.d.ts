@@ -61,12 +61,13 @@ export function verifyPq(
 /**
  * Build the v2 signed envelope:
  * `"kxco-v2\n" + context + "\n" + timestamp + "\n" + event + "\n" + deliveryId + "\n" + rawBody`.
- * Throws on a context other than "webhook" or "response", or an event or
- * delivery id that is not printable ASCII (0x20 to 0x7E).
+ * Throws on a context other than "webhook" or "response", a timestamp that is
+ * not a string of decimal digits, or an event or delivery id that is not
+ * printable ASCII (0x20 to 0x7E).
  */
 export function envelopeV2(
   context:    'webhook' | 'response',
-  timestamp:  string | number,
+  timestamp:  string,
   event:      string,
   deliveryId: string,
   rawBody:    string | Buffer,

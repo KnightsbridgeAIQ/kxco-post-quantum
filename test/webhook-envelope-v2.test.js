@@ -20,6 +20,9 @@ test('envelopeV2 is the documented byte layout', () => {
   assert.equal(Buffer.from(env).toString('utf8'), `kxco-v2\nwebhook\n1700000000\ninvoice.paid\ndlv_1\n${body}`)
   assert.throws(() => webhook.envelopeV2('other', '1', '', '', body), /context/)
   assert.throws(() => webhook.envelopeV2('webhook', '1', 'a\nb', '', body), /event/)
+  assert.throws(() => webhook.envelopeV2('webhook', 1700000000, '', '', body), /timestamp/)
+  assert.throws(() => webhook.envelopeV2('webhook', ['1700000000'], '', '', body), /timestamp/)
+  assert.throws(() => webhook.envelopeV2('webhook', '17e8', '', '', body), /timestamp/)
   assert.throws(() => webhook.envelopeV2('webhook', '1', '', 'é', body), /deliveryId/)
 })
 
