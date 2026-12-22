@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.16.0 (Unreleased)
+
+**Webhook envelope v2, and the kid pin bound to its key.** An opt-in wire-format addition and one behaviour change in `verifyDelivery`, so this is a minor release. Thanks to iblitzc0de for reporting these issues responsibly.
+
+- **Envelope v2 (opt-in).** `webhook.signDelivery({ ..., envelope: 'v2', context })` signs the UTF-8 bytes `"kxco-v2\n" + context + "\n" + timestamp + "\n" + event + "\n" + deliveryId + "\n" + body` and adds `X-KXCO-Envelope: v2`. `X-KXCO-Event` and `X-KXCO-Delivery` are then covered by both signatures, and `context` (`webhook`, the default, or `response`) keeps a signed API response from verifying as a webhook delivery. `webhook.envelopeV2` builds the bytes; event and delivery id must be printable ASCII. `webhook.verifyDelivery` reads the envelope from `X-KXCO-Envelope` (absent is v1, `v2` is v2, anything else fails), takes `context`, and with `envelope: 'v2'` refuses v1. A v1 signature relabelled v2, or a v2 signature with the header removed, fails. `signDelivery` still defaults to v1, so existing receivers are unaffected. A v1 result has the same four fields as before; a v2 result, or a refused envelope, also carries `envelope`. `spec/webhook-contract.openapi.yaml` documents the header.
+- **`kidOk` requires the pin to be the key's fingerprint.** When `verifyDelivery` is given both `pqPublicKey` and `pinnedKid`, `kidOk` (and so `pqOk`) is now false unless `pinnedKid` is the fingerprint of `pqPublicKey`. Before, a pin was compared only with the `X-KXCO-PQ-Kid` header. A receiver that pins a label rather than the key's fingerprint must pin the fingerprint.
+- **Shared vectors.** `test/fixtures/envelope-v2-vectors.json` pins envelope bytes, HMAC and ML-DSA-65 / ML-DSA-87 signatures, tamper cases and kid-binding cases. The same vectors are in kxco-post-quantum-webhook 1.5.0 and kxco-pq-verifiers 1.3.0 (Go, Python and Rust), which implement the same format.
+- **Tests.** `test/webhook-envelope-v2.test.js` adds 6 tests. `test/webhook-ml-dsa-87.test.js` pins real fingerprints where it had pinned the labels `k87`.
+
+
 ## 1.15.0 (2026-12-20)
 
 **The CBOM carries its own signature.** From 1.15.0, `cbom.cyclonedx.json` on each GitHub Release has a detached ML-DSA-87 signature beside it, `cbom.cyclonedx.json.sig`, made with the release signing key in `release-signing-key-87.pub.hex`. Until now the CBOM was signed only as part of the evidence bundle, so checking it meant downloading the bundle. Verify with `mlDsa87.verify(publicKeyBytes, cbomBytes, sigHex)`. The release stays a draft until the signature and the verifying key are on it, so a CBOM is never public before it can be checked.

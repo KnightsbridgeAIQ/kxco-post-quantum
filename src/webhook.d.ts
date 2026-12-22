@@ -58,6 +58,20 @@ export function verifyPq(
   sigHeader: string,
 ): boolean
 
+/**
+ * Build the v2 signed envelope:
+ * `"kxco-v2\n" + context + "\n" + timestamp + "\n" + event + "\n" + deliveryId + "\n" + rawBody`.
+ * Throws on a context other than "webhook" or "response", or an event or
+ * delivery id that is not printable ASCII (0x20 to 0x7E).
+ */
+export function envelopeV2(
+  context:    'webhook' | 'response',
+  timestamp:  string | number,
+  event:      string,
+  deliveryId: string,
+  rawBody:    string | Buffer,
+): Buffer
+
 export interface SignDeliveryArgs {
   /** The exact body bytes that will be transmitted */
   rawBody:     string | Buffer
@@ -71,6 +85,10 @@ export interface SignDeliveryArgs {
   event?:      string
   /** Optional delivery / idempotency identifier */
   deliveryId?: string
+  /** Signed envelope. "v1" (default) signs timestamp.body; "v2" also signs the event, delivery id and context, and adds X-KXCO-Envelope: v2 */
+  envelope?:   'v1' | 'v2'
+  /** v2 only: "webhook" (default) or "response" */
+  context?:    'webhook' | 'response'
 }
 
 export interface SignDeliveryHeaders {
@@ -81,6 +99,7 @@ export interface SignDeliveryHeaders {
   'X-KXCO-PQ-Kid':        string
   'X-KXCO-Event'?:        string
   'X-KXCO-Delivery'?:     string
+  'X-KXCO-Envelope'?:     'v2'
 }
 
 /**
@@ -108,6 +127,10 @@ export interface VerifyDeliveryArgs {
   pinnedKid?: string
   /** Replay-window in seconds. Default 300 (5 minutes). */
   windowSeconds?: number
+  /** "any" (default) takes v1 and v2; "v2" refuses a delivery without X-KXCO-Envelope: v2 */
+  envelope?: 'any' | 'v2'
+  /** The context a v2 message must have been signed under: "webhook" (default) or "response" */
+  context?: 'webhook' | 'response'
 }
 
 export interface VerifyDeliveryResult {
@@ -115,6 +138,8 @@ export interface VerifyDeliveryResult {
   pqOk:        boolean
   timestampOk: boolean
   kidOk:       boolean
+  /** Present when a v2 message was checked ("v2") or an envelope was refused ("v1" under envelope: "v2", or "unsupported") */
+  envelope?:   'v1' | 'v2' | 'unsupported'
 }
 
 /**
@@ -122,5 +147,7 @@ export interface VerifyDeliveryResult {
  *
  * Returns a breakdown of which predicates passed. A delivery is
  * acceptable when `(hmacOk || pqOk) && timestampOk && kidOk`.
+ * `kidOk` also requires `pinnedKid` to be the fingerprint of `pqPublicKey`
+ * when both are given.
  */
 export function verifyDelivery(args: VerifyDeliveryArgs): VerifyDeliveryResult
