@@ -98,10 +98,11 @@ export function envelopeV2(context, timestamp, event, deliveryId, rawBody) {
   checkV2Field('event', event)
   checkV2Field('deliveryId', deliveryId)
   const head = enc.encode(`${V2_TAG}\n${context}\n${timestamp}\n${event}\n${deliveryId}\n`)
+  // toBytes returns a Uint8Array or throws, so byteLength is the body size.
   const body = toBytes(rawBody)
-  const out = new Uint8Array(head.length + body.length)
+  const out = new Uint8Array(head.byteLength + body.byteLength)
   out.set(head, 0)
-  out.set(body, head.length)
+  out.set(body, head.byteLength)
   return wrap(out)
 }
 
