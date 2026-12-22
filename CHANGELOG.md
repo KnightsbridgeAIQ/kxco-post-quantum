@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.16.0 (Unreleased)
+## 1.16.0 (2026-12-22)
 
 **Webhook envelope v2, and the kid pin bound to its key.** An opt-in wire-format addition and one behaviour change in `verifyDelivery`, so this is a minor release. Thanks to iblitzc0de for reporting these issues responsibly.
 
