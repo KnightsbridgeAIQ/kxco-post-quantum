@@ -18,6 +18,7 @@ import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { sign as mlDsaSign, verify as mlDsaVerify } from './ml-dsa.js'
 import { sign as mlDsa87Sign, verify as mlDsa87Verify } from './ml-dsa-87.js'
+import { fingerprint } from './kid.js'
 
 // The PQ signature header names its parameter set: `ml-dsa-65=<hex>`, or
 // `ml-dsa-87=<hex>` for an ML-DSA-87 key. The key decides which: an ML-DSA-87
@@ -56,6 +57,71 @@ function constTimeEqualStrings(a, b) {
 }
 function headerString(value) {
   return typeof value === 'string' ? value : undefined
+}
+
+// ── Envelope v2 ──────────────────────────────────────────────────────────────
+//
+// v1 above signs `${timestamp}.${rawBody}`. X-KXCO-Event and X-KXCO-Delivery
+// travel beside it unsigned, and a signed webhook and a signed API response
+// cover the same bytes.
+//
+// v2 signs, as UTF-8 bytes joined by "\n" (0x0A):
+//
+//   "kxco-v2" \n context \n timestamp \n event \n deliveryId \n rawBody
+//
+// `context` is "webhook" or "response". `event` and `deliveryId` are the
+// header values, or "" when absent, and must be printable ASCII (0x20 to
+// 0x7E), so neither can contain the separator. A v2 message carries
+// `X-KXCO-Envelope: v2`; a message without that header is v1. Each envelope
+// verifies only as itself. The same format is implemented by
+// kxco-post-quantum-webhook and by the Go, Python and Rust verifiers in
+// kxco-pq-verifiers, which share test vectors for it.
+
+const V2_TAG = 'kxco-v2'
+const V2_CONTEXTS = ['webhook', 'response']
+const V2_FIELD_RE = /^[\x20-\x7e]*$/
+
+function checkV2Field(name, value) {
+  if (typeof value !== 'string' || !V2_FIELD_RE.test(value)) {
+    throw new Error(`${name} must be a string of printable ASCII characters (0x20 to 0x7E)`)
+  }
+}
+
+/**
+ * Build the v2 signed envelope. Throws on a context other than "webhook" or
+ * "response", a timestamp that is not a string of decimal digits, or an event
+ * or delivery id that is not printable ASCII.
+ */
+export function envelopeV2(context, timestamp, event, deliveryId, rawBody) {
+  if (!V2_CONTEXTS.includes(context)) throw new Error('context must be "webhook" or "response"')
+  if (typeof timestamp !== 'string' || !/^[0-9]+$/.test(timestamp)) throw new Error('timestamp must be a string of decimal digits')
+  checkV2Field('event', event)
+  checkV2Field('deliveryId', deliveryId)
+  const head = enc.encode(`${V2_TAG}\n${context}\n${timestamp}\n${event}\n${deliveryId}\n`)
+  // toBytes returns a Uint8Array or throws, so byteLength is the body size.
+  const body = toBytes(rawBody)
+  const out = new Uint8Array(head.byteLength + body.byteLength)
+  out.set(head, 0)
+  out.set(body, head.byteLength)
+  return wrap(out)
+}
+
+function setForSecretKey(secretKey) {
+  return secretKey?.length === ML_DSA_87_SECRET_KEY_BYTES ? ML_DSA_87 : ML_DSA_65
+}
+
+function setForPublicKey(publicKey) {
+  if (publicKey?.length === ML_DSA_87_PUBLIC_KEY_BYTES) return ML_DSA_87
+  if (publicKey?.length === ML_DSA_65_PUBLIC_KEY_BYTES) return ML_DSA_65
+  return null
+}
+
+function asBytes(env) {
+  return env instanceof Uint8Array ? env : new Uint8Array(env)
+}
+
+function pinIsKeyFingerprint(pinnedKid, publicKey) {
+  try { return fingerprint(publicKey) === pinnedKid } catch { return false }
 }
 
 /**
@@ -123,15 +189,35 @@ export function verifyPq(publicKey, timestamp, rawBody, sigHeader) {
 /**
  * Sign a webhook delivery. Returns the full set of headers a sender should
  * attach to the HTTP request.
+ *
+ * `envelope: 'v2'` signs the v2 envelope, which also covers the event, the
+ * delivery id and `context` ("webhook" by default, "response" for a signed
+ * API response), and adds `X-KXCO-Envelope: v2`. The default is v1, which
+ * every existing receiver verifies.
  */
-export function signDelivery({ rawBody, hmacSecret, pqSecretKey, pqKid, event, deliveryId }) {
+export function signDelivery({ rawBody, hmacSecret, pqSecretKey, pqKid, event, deliveryId, envelope: version = 'v1', context = 'webhook' }) {
+  if (version !== 'v1' && version !== 'v2') throw new Error('envelope must be "v1" or "v2"')
   const ts = Math.floor(Date.now() / 1000).toString()
-  const headers = {
-    'Content-Type':        'application/json',
-    'X-KXCO-Timestamp':    ts,
-    'X-KXCO-Signature':    'sha256=' + hmacHex(hmacSecret, ts, rawBody),
-    'X-KXCO-PQ-Signature': pqSign(pqSecretKey, ts, rawBody),
-    'X-KXCO-PQ-Kid':       pqKid,
+  let headers
+  if (version === 'v2') {
+    const env = asBytes(envelopeV2(context, ts, event || '', deliveryId || '', rawBody))
+    const set = setForSecretKey(pqSecretKey)
+    headers = {
+      'Content-Type':        'application/json',
+      'X-KXCO-Timestamp':    ts,
+      'X-KXCO-Envelope':     'v2',
+      'X-KXCO-Signature':    'sha256=' + bytesToHex(hmac(sha256, toBytes(hmacSecret), env)),
+      'X-KXCO-PQ-Signature': `${set.prefix}${set.sign(pqSecretKey, env)}`,
+      'X-KXCO-PQ-Kid':       pqKid,
+    }
+  } else {
+    headers = {
+      'Content-Type':        'application/json',
+      'X-KXCO-Timestamp':    ts,
+      'X-KXCO-Signature':    'sha256=' + hmacHex(hmacSecret, ts, rawBody),
+      'X-KXCO-PQ-Signature': pqSign(pqSecretKey, ts, rawBody),
+      'X-KXCO-PQ-Kid':       pqKid,
+    }
   }
   if (event)      headers['X-KXCO-Event']    = event
   if (deliveryId) headers['X-KXCO-Delivery'] = deliveryId
@@ -140,8 +226,19 @@ export function signDelivery({ rawBody, hmacSecret, pqSecretKey, pqKid, event, d
 
 /**
  * Verify a webhook delivery on the receiving side.
+ *
+ * The envelope is read from `X-KXCO-Envelope`: absent is v1, "v2" is v2, and
+ * any other value fails every check. `envelope: 'v2'` refuses v1 deliveries.
+ * `context` ("webhook" by default) is the context a v2 message must have been
+ * signed under. When a v2 message is checked, or an envelope is refused, the
+ * result also carries `envelope`; a v1 result has the same four fields as
+ * before.
+ *
+ * `kidOk` requires the X-KXCO-PQ-Kid header to equal `pinnedKid` and, when
+ * `pqPublicKey` is given, `pinnedKid` to be that key's fingerprint, so a pin
+ * cannot vouch for a key that is not its own.
  */
-export function verifyDelivery({ headers, rawBody, hmacSecret, pqPublicKey, pinnedKid, windowSeconds = 300 }) {
+export function verifyDelivery({ headers, rawBody, hmacSecret, pqPublicKey, pinnedKid, windowSeconds = 300, envelope: policy = 'any', context = 'webhook' }) {
   // Each header is read only as a string. Some frameworks hand a repeated
   // header over as an array; that counts as missing rather than being coerced,
   // so a header of any other type fails its check instead of throwing.
@@ -149,6 +246,12 @@ export function verifyDelivery({ headers, rawBody, hmacSecret, pqPublicKey, pinn
   const sigHmac = headerString(headers['x-kxco-signature'])
   const sigPq   = headerString(headers['x-kxco-pq-signature'])
   const kid     = headerString(headers['x-kxco-pq-kid'])
+  const envHdr  = headers['x-kxco-envelope']
+
+  const isV2 = envHdr === 'v2'
+  if ((envHdr !== undefined && !isV2) || (!isV2 && policy === 'v2') || !V2_CONTEXTS.includes(context)) {
+    return { hmacOk: false, pqOk: false, timestampOk: false, kidOk: false, envelope: envHdr === undefined ? 'v1' : 'unsupported' }
+  }
 
   // Both signatures cover the header exactly as it arrives, so it is read
   // only as the decimal digits it is specified to be. parseInt alone would
@@ -158,11 +261,30 @@ export function verifyDelivery({ headers, rawBody, hmacSecret, pqPublicKey, pinn
   const timestampOk = Number.isFinite(tsNum) &&
     Math.abs(Date.now() / 1000 - tsNum) <= windowSeconds
 
+  const kidOk = pinnedKid
+    ? kid === pinnedKid && (!pqPublicKey || pinIsKeyFingerprint(pinnedKid, pqPublicKey))
+    : true
+
+  if (isV2) {
+    const event = headers['x-kxco-event'] === undefined ? '' : headerString(headers['x-kxco-event'])
+    const dlv   = headers['x-kxco-delivery'] === undefined ? '' : headerString(headers['x-kxco-delivery'])
+    let env = null
+    if (timestampOk && typeof event === 'string' && typeof dlv === 'string' &&
+        V2_FIELD_RE.test(event) && V2_FIELD_RE.test(dlv)) {
+      env = asBytes(envelopeV2(context, ts, event, dlv, rawBody))
+    }
+    const hmacOk = Boolean(env && hmacSecret && sigHmac) &&
+      constTimeEqualStrings('sha256=' + bytesToHex(hmac(sha256, toBytes(hmacSecret), env)), sigHmac)
+    const set = setForPublicKey(pqPublicKey)
+    const pqOk = Boolean(env && set && sigPq && kidOk && sigPq.startsWith(set.prefix)) &&
+      set.verify(pqPublicKey, env, sigPq.slice(set.prefix.length))
+    return { hmacOk, pqOk, timestampOk, kidOk, envelope: 'v2' }
+  }
+
   const hmacOk = (hmacSecret && sigHmac && timestampOk)
     ? verifyHmac(hmacSecret, ts, rawBody, sigHmac)
     : false
 
-  const kidOk = pinnedKid ? kid === pinnedKid : true
   const pqOk = (pqPublicKey && sigPq && timestampOk && kidOk)
     ? verifyPq(pqPublicKey, ts, rawBody, sigPq)
     : false

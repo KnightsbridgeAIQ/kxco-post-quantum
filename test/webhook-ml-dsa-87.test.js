@@ -8,7 +8,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { mlDsa, mlDsa87, webhook } from '../src/index.js'
+import { mlDsa, mlDsa87, webhook, fingerprint } from '../src/index.js'
 
 const k65 = mlDsa.ml_dsa65.keygen()
 const k87 = mlDsa87.ml_dsa87.keygen()
@@ -47,13 +47,17 @@ test('the prefix must match the key: a header naming the other set fails, and so
 
 test('signDelivery and verifyDelivery carry an ML-DSA-87 key end to end', () => {
   const headers = webhook.signDelivery({
-    rawBody: body, hmacSecret: 's', pqSecretKey: k87.secretKey, pqKid: 'k87', event: 'payment.settled',
+    rawBody: body, hmacSecret: 's', pqSecretKey: k87.secretKey, pqKid: fingerprint(k87.publicKey), event: 'payment.settled',
   })
   assert.ok(headers['X-KXCO-PQ-Signature'].startsWith('ml-dsa-87='))
   const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
-  const ok = webhook.verifyDelivery({ headers: lower, rawBody: body, hmacSecret: 's', pqPublicKey: k87.publicKey, pinnedKid: 'k87' })
+  const ok = webhook.verifyDelivery({ headers: lower, rawBody: body, hmacSecret: 's', pqPublicKey: k87.publicKey, pinnedKid: fingerprint(k87.publicKey) })
   assert.deepEqual(ok, { hmacOk: true, pqOk: true, timestampOk: true, kidOk: true })
-  const wrongSet = webhook.verifyDelivery({ headers: lower, rawBody: body, pqPublicKey: k65.publicKey, pinnedKid: 'k87' })
+  // The ML-DSA-65 key is pinned under its own kid and the header is relabelled
+  // to match, so only the parameter set refuses it.
+  const kid65 = fingerprint(k65.publicKey)
+  const wrongSet = webhook.verifyDelivery({ headers: { ...lower, 'x-kxco-pq-kid': kid65 }, rawBody: body, pqPublicKey: k65.publicKey, pinnedKid: kid65 })
+  assert.equal(wrongSet.kidOk, true)
   assert.equal(wrongSet.pqOk, false)
 })
 
