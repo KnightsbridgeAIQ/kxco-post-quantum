@@ -1,7 +1,7 @@
 # Security Policy
 
 ## Reporting a vulnerability
-Email **hello@kxco.ai**, or open a
+Email **security@kxco.ai**, or open a
 [private security advisory](https://github.com/KnightsbridgeAIQ/kxco-post-quantum/security/advisories/new).
 Do not open public issues for security reports. To sign or encrypt a report,
 sign it with your own key and say so, and we will respond in kind. We credit

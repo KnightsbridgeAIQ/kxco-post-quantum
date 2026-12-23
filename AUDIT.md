@@ -145,4 +145,4 @@ All seven are reproducible without any cooperation from KXCO. That's the standar
 
 ---
 
-**Contact:** for vulnerability reports, hello@kxco.ai or a private security advisory; for due-diligence or review requests, john@knightsbridgelaw.com. Acknowledgement within 2 business days, triage decision within 5. Our coordinated vulnerability disclosure policy, including safe harbour for good-faith research and how we prioritise using SSVC, is published at <https://kxco.ai/security>.
+**Contact:** for vulnerability reports, security@kxco.ai or a private security advisory; for due-diligence or review requests, john@knightsbridgelaw.com. Acknowledgement within 2 business days, triage decision within 5. Our coordinated vulnerability disclosure policy, including safe harbour for good-faith research and how we prioritise using SSVC, is published at <https://kxco.ai/security>.
