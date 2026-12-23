@@ -36,7 +36,8 @@ app.post('/webhooks/kxco', limiter, (req, res) => {
 
   if (!r.timestampOk) return res.status(401).json({ error: 'stale timestamp' })
   if (!r.kidOk)       return res.status(401).json({ error: 'unknown kid' })
-  if (!r.hmacOk && !r.pqOk) return res.status(401).json({ error: 'invalid signature' })
+  // Both signatures must verify. Accepting either would let HMAC alone through.
+  if (!r.hmacOk || !r.pqOk) return res.status(401).json({ error: 'invalid signature' })
 
   const event = JSON.parse(req.body.toString('utf8'))
   // One line per event: a newline inside the payload cannot forge a log entry.
