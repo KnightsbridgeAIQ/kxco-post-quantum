@@ -8,8 +8,8 @@
  * @module
  */
 /*! noble-post-quantum - MIT License (c) 2024 Paul Miller (paulmillr.com) */
-import { keccakP } from '../hashes/sha3.js';
-import { abool, swap32IfBE } from '../hashes/utils.js';
+import { abool } from '../hashes/utils.js';
+import { initLCState, KECCAK_LC_MASK, keccakAbsorbBI, keccakP1600BI, keccakSqueezeBytesBI, shuffle32, unpackBILanes, unshuffle32, xorBytesBI, } from './_hashes.js';
 import { abytes, checkHash, checkOptKeys, cleanBytes, copyBytes, equalBytes, getMessage, getMessagePrehash, randomBytes, validateSigOpts, validateVerOpts, } from './utils.js';
 /**
  * Keys each internal surface accepts.
@@ -72,6 +72,14 @@ export const PARAMS = /* @__PURE__ */ (() => Object.freeze({
 }))();
 // Precomputed centered NTT twiddle factors `zeta^BitRev8(i) mod± q` and their float64 reciprocals
 // `zeta / q`. Kept in a pure IIFE so PARAMS-only bundles can tree-shake all NTT tables.
+//
+// FIPS 204 §3.6.4 ("No Floating-Point Arithmetic"): in JS every `number` is an IEEE 754 binary64
+// float with fixed round-to-nearest-even semantics. For performance (~15–30% faster than pure
+// 32-bit split-word Montgomery/Solinas in JS), the NTT and matrix-vector hot paths use float64
+// reciprocal quotient estimates (`z / Q`, `1 / Q`) paired with exact 32-bit `Math.imul` reductions
+// (so a ±1 quotient estimate only shifts the lazy representative by ±Q, staying congruent mod Q
+// within the headroom verified by `test/misc/unrolled-mldsa.js`), plus exact-integer `Float64Array`
+// accumulators (`<= 63*Q^2 < 2^53`). Keep this deviation in mind for strict §3.6.4 audits.
 const NTT_TABLES = /* @__PURE__ */ (() => {
     const pows = new Int32Array(N);
     pows[0] = 1;
@@ -194,14 +202,11 @@ function polyChknormCentered(p, off, B) {
     }
     return bad !== 0;
 }
-// Center lazy coefficients in place: `[-Q, Q]` (NTT^-1 output) -> `[-Q/2, Q/2]`.
+// Center a lazy coefficient: `[-Q, Q]` (NTT^-1 output) -> `[-Q/2, Q/2]`.
 // Branchless: one conditional `+Q`, then one conditional `-Q`.
-function polyCenter(p) {
-    for (let c = 0; c < N; c++) {
-        let t = p[c];
-        t = (t + ((t >> 31) & Q)) | 0;
-        p[c] = (t - (((Q_HALF - t) >> 31) & Q)) | 0;
-    }
+function centerQ(v) {
+    v = (v + ((v >> 31) & Q)) | 0;
+    return (v - (((Q_HALF - v) >> 31) & Q)) | 0;
 }
 // `(t1, t0) ← Power2Round((t + s2) mod q)`: FIPS 204 Algorithm 35 with d = 13, one polynomial.
 // `t` is lazy NTT^-1 output in `[-Q, Q]` and `s2` is in `[-ETA, ETA]`, so the sum spans
@@ -378,139 +383,239 @@ function unpackZ20(out, outOff, src, srcOff) {
     }
 }
 function newSponge() {
-    const buf = new ArrayBuffer(200);
-    return { st: new Uint8Array(buf), st32: new Uint32Array(buf) };
-}
-function permute(st32) {
-    swap32IfBE(st32);
-    keccakP(st32);
-    swap32IfBE(st32);
-}
-function shake256Absorb(sp, in1, in2, in3) {
-    const { st, st32 } = sp;
-    st32.fill(0);
-    let pos = 0;
-    const absorb = (buf) => {
-        const len = buf.length;
-        let i = 0;
-        if (pos === 0 && (buf.byteOffset & 3) === 0 && len >= 136) {
-            const b32 = new Uint32Array(buf.buffer, buf.byteOffset, len >> 2);
-            let w = 0;
-            while (len - i >= 136) {
-                for (let k = 0; k < 34; k++)
-                    st32[k] ^= b32[w + k];
-                permute(st32);
-                w += 34;
-                i += 136;
-            }
-        }
-        while (i < len) {
-            st[pos++] ^= buf[i++];
-            if (pos === 136) {
-                permute(st32);
-                pos = 0;
-            }
-        }
+    return {
+        s: new Int32Array(50),
+        t: new Int32Array(50),
+        tpl: new Int32Array(50),
+        buf: new Uint8Array(136),
     };
-    absorb(in1);
-    if (in2)
-        absorb(in2);
-    if (in3)
-        absorb(in3);
-    st[pos] ^= 0x1f;
-    st[135] ^= 0x80;
-    permute(st32);
+}
+function cleanSponge(sp) {
+    cleanBytes(sp.s, sp.t, sp.tpl, sp.buf);
 }
 function shake256Fixed(sp, in1, in2, in3, out) {
-    shake256Absorb(sp, in1, in2, in3);
-    const { st, st32 } = sp;
-    let pos = 0;
-    const len = out.length;
-    while (pos < len) {
-        if (pos > 0)
-            permute(st32);
-        const take = Math.min(136, len - pos);
-        out.set(st.subarray(0, take), pos);
-        pos += take;
-    }
+    keccakAbsorbBI(sp.s, sp.t, sp.buf, 136, 0x1f, in1, in2, in3);
+    keccakSqueezeBytesBI(sp.s, sp.t, 17, out);
+}
+// Precompute BI+LC template for SHAKE128(rho || j || i): rho (4 lanes) + final 0x80 at byte 167.
+function initRhoTpl(tpl, rho) {
+    initLCState(tpl);
+    xorBytesBI(tpl, 0, rho, 0, 4);
+    tpl[41] ^= 0x80000000 | 0;
+}
+// Precompute BI+LC template for SHAKE256(rhoPrime || nonce): rhoPrime (8 lanes) + 0x80 at byte 135.
+function initRhoPrimeTpl(tpl, rhoPrime) {
+    initLCState(tpl);
+    xorBytesBI(tpl, 0, rhoPrime, 0, 8);
+    tpl[33] ^= 0x80000000 | 0;
 }
 // FIPS 204 Algorithm 30 (RejNTTPoly): sample one NTT-domain poly from SHAKE128(rho || j || i).
-function expandPolyA(sp, rho, j, i, out, outOff) {
-    const { st, st32 } = sp;
-    st32.fill(0);
-    st.set(rho, 0);
-    st[32] = j;
-    st[33] = i;
-    st[34] = 0x1f;
-    st[167] = 0x80;
+function expandPolyA(sp, tpl, j, i, out, outOff) {
+    const { s, t } = sp;
+    s.set(tpl);
+    const lo4 = unshuffle32(j | (i << 8) | 0x1f0000);
+    s[8] ^= lo4 & 0xffff;
+    s[9] ^= lo4 >>> 16;
     let cnt = 0;
     while (cnt < N) {
-        permute(st32);
-        for (let p = 0; p < 168 && cnt < N; p += 3) {
-            const t = (st[p] | (st[p + 1] << 8) | (st[p + 2] << 16)) & 0x7fffff;
-            if (t < Q)
-                out[outOff + cnt++] = t;
+        keccakP1600BI(s, t);
+        // 21 lanes = 7 groups of 3 lanes (24 bytes = 8 x 24-bit samples per group).
+        for (let lane = 0; lane < 21 && cnt < N; lane += 3) {
+            const i0 = lane << 1;
+            const m0 = (KECCAK_LC_MASK >>> lane) & 1 ? -1 : 0;
+            const e0 = s[i0] ^ m0, o0 = s[i0 + 1] ^ m0;
+            const w0 = shuffle32((e0 & 0xffff) | (o0 << 16));
+            const w1 = shuffle32((e0 >>> 16) | (o0 & 0xffff0000));
+            const m1 = (KECCAK_LC_MASK >>> (lane + 1)) & 1 ? -1 : 0;
+            const e1 = s[i0 + 2] ^ m1, o1 = s[i0 + 3] ^ m1;
+            const w2 = shuffle32((e1 & 0xffff) | (o1 << 16));
+            const w3 = shuffle32((e1 >>> 16) | (o1 & 0xffff0000));
+            const m2 = (KECCAK_LC_MASK >>> (lane + 2)) & 1 ? -1 : 0;
+            const e2 = s[i0 + 4] ^ m2, o2 = s[i0 + 5] ^ m2;
+            const w4 = shuffle32((e2 & 0xffff) | (o2 << 16));
+            const w5 = shuffle32((e2 >>> 16) | (o2 & 0xffff0000));
+            let v;
+            v = w0 & 0x7fffff;
+            if (v < Q)
+                out[outOff + cnt++] = v;
+            if (cnt >= N)
+                break;
+            v = ((w0 >>> 24) | (w1 << 8)) & 0x7fffff;
+            if (v < Q)
+                out[outOff + cnt++] = v;
+            if (cnt >= N)
+                break;
+            v = ((w1 >>> 16) | (w2 << 16)) & 0x7fffff;
+            if (v < Q)
+                out[outOff + cnt++] = v;
+            if (cnt >= N)
+                break;
+            v = (w2 >>> 8) & 0x7fffff;
+            if (v < Q)
+                out[outOff + cnt++] = v;
+            if (cnt >= N)
+                break;
+            v = w3 & 0x7fffff;
+            if (v < Q)
+                out[outOff + cnt++] = v;
+            if (cnt >= N)
+                break;
+            v = ((w3 >>> 24) | (w4 << 8)) & 0x7fffff;
+            if (v < Q)
+                out[outOff + cnt++] = v;
+            if (cnt >= N)
+                break;
+            v = ((w4 >>> 16) | (w5 << 16)) & 0x7fffff;
+            if (v < Q)
+                out[outOff + cnt++] = v;
+            if (cnt >= N)
+                break;
+            v = (w5 >>> 8) & 0x7fffff;
+            if (v < Q)
+                out[outOff + cnt++] = v;
         }
     }
 }
 // Fused RejNTTPoly + float64 multiply-accumulate for keygen, getPublicKey, and verify.
 // `rho` is public so rejection depends only on public seed; `sHat` is accessed sequentially 0..255.
-function expandPolyAMAC(sp, rho, j, i, acc, sHat, sOff) {
-    const { st, st32 } = sp;
-    st32.fill(0);
-    st.set(rho, 0);
-    st[32] = j;
-    st[33] = i;
-    st[34] = 0x1f;
-    st[167] = 0x80;
+function expandPolyAMAC(sp, tpl, j, i, acc, sHat, sOff) {
+    const { s, t } = sp;
+    s.set(tpl);
+    const lo4 = unshuffle32(j | (i << 8) | 0x1f0000);
+    s[8] ^= lo4 & 0xffff;
+    s[9] ^= lo4 >>> 16;
     let cnt = 0;
     while (cnt < N) {
-        permute(st32);
-        for (let p = 0; p < 168 && cnt < N; p += 3) {
-            const t = (st[p] | (st[p + 1] << 8) | (st[p + 2] << 16)) & 0x7fffff;
-            if (t < Q) {
-                acc[cnt] += t * sHat[sOff + cnt];
+        keccakP1600BI(s, t);
+        for (let lane = 0; lane < 21 && cnt < N; lane += 3) {
+            const i0 = lane << 1;
+            const m0 = (KECCAK_LC_MASK >>> lane) & 1 ? -1 : 0;
+            const e0 = s[i0] ^ m0, o0 = s[i0 + 1] ^ m0;
+            const w0 = shuffle32((e0 & 0xffff) | (o0 << 16));
+            const w1 = shuffle32((e0 >>> 16) | (o0 & 0xffff0000));
+            const m1 = (KECCAK_LC_MASK >>> (lane + 1)) & 1 ? -1 : 0;
+            const e1 = s[i0 + 2] ^ m1, o1 = s[i0 + 3] ^ m1;
+            const w2 = shuffle32((e1 & 0xffff) | (o1 << 16));
+            const w3 = shuffle32((e1 >>> 16) | (o1 & 0xffff0000));
+            const m2 = (KECCAK_LC_MASK >>> (lane + 2)) & 1 ? -1 : 0;
+            const e2 = s[i0 + 4] ^ m2, o2 = s[i0 + 5] ^ m2;
+            const w4 = shuffle32((e2 & 0xffff) | (o2 << 16));
+            const w5 = shuffle32((e2 >>> 16) | (o2 & 0xffff0000));
+            let v;
+            v = w0 & 0x7fffff;
+            if (v < Q) {
+                acc[cnt] += v * sHat[sOff + cnt];
+                cnt++;
+            }
+            if (cnt >= N)
+                break;
+            v = ((w0 >>> 24) | (w1 << 8)) & 0x7fffff;
+            if (v < Q) {
+                acc[cnt] += v * sHat[sOff + cnt];
+                cnt++;
+            }
+            if (cnt >= N)
+                break;
+            v = ((w1 >>> 16) | (w2 << 16)) & 0x7fffff;
+            if (v < Q) {
+                acc[cnt] += v * sHat[sOff + cnt];
+                cnt++;
+            }
+            if (cnt >= N)
+                break;
+            v = (w2 >>> 8) & 0x7fffff;
+            if (v < Q) {
+                acc[cnt] += v * sHat[sOff + cnt];
+                cnt++;
+            }
+            if (cnt >= N)
+                break;
+            v = w3 & 0x7fffff;
+            if (v < Q) {
+                acc[cnt] += v * sHat[sOff + cnt];
+                cnt++;
+            }
+            if (cnt >= N)
+                break;
+            v = ((w3 >>> 24) | (w4 << 8)) & 0x7fffff;
+            if (v < Q) {
+                acc[cnt] += v * sHat[sOff + cnt];
+                cnt++;
+            }
+            if (cnt >= N)
+                break;
+            v = ((w4 >>> 16) | (w5 << 16)) & 0x7fffff;
+            if (v < Q) {
+                acc[cnt] += v * sHat[sOff + cnt];
+                cnt++;
+            }
+            if (cnt >= N)
+                break;
+            v = (w5 >>> 8) & 0x7fffff;
+            if (v < Q) {
+                acc[cnt] += v * sHat[sOff + cnt];
                 cnt++;
             }
         }
     }
 }
-// FIPS 204 Algorithm 31 (RejBoundedPoly): sample secret noise polynomial in [-ETA, ETA].
-function expandEta(sp, rhoPrime, nonce, eta, out, outOff) {
-    const { st, st32 } = sp;
-    st32.fill(0);
-    st.set(rhoPrime, 0);
-    st[64] = nonce & 0xff;
-    st[65] = (nonce >> 8) & 0xff;
-    st[66] = 0x1f;
-    st[135] = 0x80;
+function expandEta2(sp, tpl, nonce, out, outOff) {
+    const { s, t } = sp;
+    s.set(tpl);
+    const lo8 = unshuffle32((nonce & 0xffff) | 0x1f0000);
+    s[16] ^= lo8 & 0xffff;
+    s[17] ^= lo8 >>> 16;
     let cnt = 0;
-    if (eta === 2) {
-        while (cnt < N) {
-            permute(st32);
-            for (let p = 0; p < 136 && cnt < N; p++) {
-                const b = st[p];
-                const t0 = b & 0x0f;
-                const t1 = b >> 4;
-                // Branchless `t % 5` for t in 0..14 via `(205 * t) >> 10` (exact floor(t / 5)).
-                if (t0 < 15)
-                    out[outOff + cnt++] = 2 - (t0 - ((205 * t0) >> 10) * 5);
-                if (t1 < 15 && cnt < N)
-                    out[outOff + cnt++] = 2 - (t1 - ((205 * t1) >> 10) * 5);
+    while (cnt < N) {
+        keccakP1600BI(s, t);
+        for (let lane = 0; lane < 17 && cnt < N; lane++) {
+            const m = (KECCAK_LC_MASK >>> lane) & 1 ? -1 : 0;
+            const ev = s[lane << 1] ^ m;
+            const od = s[(lane << 1) + 1] ^ m;
+            let w = shuffle32((ev & 0xffff) | (od << 16));
+            for (let k = 0; k < 8 && cnt < N; k++, w >>>= 4) {
+                const nib = w & 0x0f;
+                // Branchless `nib % 5` for nib in 0..14 via `(205 * nib) >> 10` (exact floor(nib / 5)).
+                if (nib < 15)
+                    out[outOff + cnt++] = 2 - (nib - ((205 * nib) >> 10) * 5);
+            }
+            if (cnt >= N)
+                break;
+            w = shuffle32((ev >>> 16) | (od & 0xffff0000));
+            for (let k = 0; k < 8 && cnt < N; k++, w >>>= 4) {
+                const nib = w & 0x0f;
+                if (nib < 15)
+                    out[outOff + cnt++] = 2 - (nib - ((205 * nib) >> 10) * 5);
             }
         }
     }
-    else {
-        while (cnt < N) {
-            permute(st32);
-            for (let p = 0; p < 136 && cnt < N; p++) {
-                const b = st[p];
-                const t0 = b & 0x0f;
-                const t1 = b >> 4;
-                if (t0 < 9)
-                    out[outOff + cnt++] = 4 - t0;
-                if (t1 < 9 && cnt < N)
-                    out[outOff + cnt++] = 4 - t1;
+}
+function expandEta4(sp, tpl, nonce, out, outOff) {
+    const { s, t } = sp;
+    s.set(tpl);
+    const lo8 = unshuffle32((nonce & 0xffff) | 0x1f0000);
+    s[16] ^= lo8 & 0xffff;
+    s[17] ^= lo8 >>> 16;
+    let cnt = 0;
+    while (cnt < N) {
+        keccakP1600BI(s, t);
+        for (let lane = 0; lane < 17 && cnt < N; lane++) {
+            const m = (KECCAK_LC_MASK >>> lane) & 1 ? -1 : 0;
+            const ev = s[lane << 1] ^ m;
+            const od = s[(lane << 1) + 1] ^ m;
+            let w = shuffle32((ev & 0xffff) | (od << 16));
+            for (let k = 0; k < 8 && cnt < N; k++, w >>>= 4) {
+                const nib = w & 0x0f;
+                if (nib < 9)
+                    out[outOff + cnt++] = 4 - nib;
+            }
+            if (cnt >= N)
+                break;
+            w = shuffle32((ev >>> 16) | (od & 0xffff0000));
+            for (let k = 0; k < 8 && cnt < N; k++, w >>>= 4) {
+                const nib = w & 0x0f;
+                if (nib < 9)
+                    out[outOff + cnt++] = 4 - nib;
             }
         }
     }
@@ -518,20 +623,22 @@ function expandEta(sp, rhoPrime, nonce, eta, out, outOff) {
 // FIPS 204 Algorithm 29 (SampleInBall): polynomial in {-1, 0, 1} with Hamming weight TAU <= 60.
 function sampleInBall(sp, seed, tau, out) {
     out.fill(0);
-    shake256Absorb(sp, seed, null, null);
-    const { st, st32 } = sp;
-    let signsLo = (st[0] | (st[1] << 8) | (st[2] << 16) | (st[3] << 24)) >>> 0;
-    let signsHi = (st[4] | (st[5] << 8) | (st[6] << 16) | (st[7] << 24)) >>> 0;
+    const { s, t, buf } = sp;
+    keccakAbsorbBI(s, t, buf, 136, 0x1f, seed);
+    unpackBILanes(buf, 0, s, 17);
+    let signsLo = (buf[0] | (buf[1] << 8) | (buf[2] << 16) | (buf[3] << 24)) >>> 0;
+    let signsHi = (buf[4] | (buf[5] << 8) | (buf[6] << 16) | (buf[7] << 24)) >>> 0;
     let pos = 8;
     const start = N - tau;
     for (let i = start; i < N; i++) {
         let b;
         do {
             if (pos >= 136) {
-                permute(st32);
+                keccakP1600BI(s, t);
+                unpackBILanes(buf, 0, s, 17);
                 pos = 0;
             }
-            b = st[pos++];
+            b = buf[pos++];
         } while (b > i);
         out[i] = out[b];
         const bit = i - start < 32 ? signsLo & 1 : signsHi & 1;
@@ -542,240 +649,207 @@ function sampleInBall(sp, seed, tau, out) {
         out[b] = 1 - (bit << 1);
     }
 }
-// Decompose-based rounding kernels (FIPS 204 §7.4: HighBits / LowBits / UseHint) specialized for
-// one `gamma2`. Kept outside getDilithium() so tests can sweep each kernel over the whole lazy
-// range its callers produce, not just canonical `[0, Q-1]` inputs.
-function getRounding(GAMMA2) {
-    const isGamma2_2 = GAMMA2 === GAMMA2_2;
-    const ALPHA = 2 * GAMMA2;
-    // Canonicalize `w[wOff..]` from `[-Q, Q]` into `[0, Q-1]`, extract `w1 = HighBits(w)`,
-    // and pack `w1` directly into `w1Out[w1PackOff..]` (4-bit for 65/87, 6-bit for 44).
-    // Both magic-multiplier HighBits formulas are exhaustively verified over all q elements of Z_q.
-    const highBitsAndPackW1 = (w, wOff, w1, w1Out, w1PackOff) => {
-        if (isGamma2_2) {
-            for (let c = 0; c < N; c += 2) {
-                let v0 = w[wOff + c];
-                v0 = (v0 + ((v0 >> 31) & Q)) | 0;
-                v0 = (v0 - (((Q - 1 - v0) >> 31) & Q)) | 0;
-                w[wOff + c] = v0;
-                const h0 = ((Math.imul((v0 + 127) >> 7, 1025) + (1 << 21)) >> 22) & 15;
-                w1[wOff + c] = h0;
-                let v1 = w[wOff + c + 1];
-                v1 = (v1 + ((v1 >> 31) & Q)) | 0;
-                v1 = (v1 - (((Q - 1 - v1) >> 31) & Q)) | 0;
-                w[wOff + c + 1] = v1;
-                const h1 = ((Math.imul((v1 + 127) >> 7, 1025) + (1 << 21)) >> 22) & 15;
-                w1[wOff + c + 1] = h1;
-                w1Out[w1PackOff++] = h0 | (h1 << 4);
-            }
+// Decompose-based rounding kernels (FIPS 204 §7.4: HighBits / LowBits / UseHint), split per
+// `gamma2` so individual ml_dsa44 vs ml_dsa65/87 bundles tree-shake the unused formula.
+const ALPHA_1 = 2 * GAMMA2_1;
+const ROUNDING_1 = /* @__PURE__ */ (() => ({
+    highBitsAndPackW1(w, wOff, w1, w1Out, w1PackOff) {
+        for (let c = 0; c < N; c += 4) {
+            let v0 = w[wOff + c];
+            v0 = (v0 + ((v0 >> 31) & Q)) | 0;
+            v0 = (v0 - (((Q - 1 - v0) >> 31) & Q)) | 0;
+            w[wOff + c] = v0;
+            let h0 = (Math.imul((v0 + 127) >> 7, 11275) + (1 << 23)) >> 24;
+            h0 ^= ((43 - h0) >> 31) & h0;
+            w1[wOff + c] = h0;
+            let v1 = w[wOff + c + 1];
+            v1 = (v1 + ((v1 >> 31) & Q)) | 0;
+            v1 = (v1 - (((Q - 1 - v1) >> 31) & Q)) | 0;
+            w[wOff + c + 1] = v1;
+            let h1 = (Math.imul((v1 + 127) >> 7, 11275) + (1 << 23)) >> 24;
+            h1 ^= ((43 - h1) >> 31) & h1;
+            w1[wOff + c + 1] = h1;
+            let v2 = w[wOff + c + 2];
+            v2 = (v2 + ((v2 >> 31) & Q)) | 0;
+            v2 = (v2 - (((Q - 1 - v2) >> 31) & Q)) | 0;
+            w[wOff + c + 2] = v2;
+            let h2 = (Math.imul((v2 + 127) >> 7, 11275) + (1 << 23)) >> 24;
+            h2 ^= ((43 - h2) >> 31) & h2;
+            w1[wOff + c + 2] = h2;
+            let v3 = w[wOff + c + 3];
+            v3 = (v3 + ((v3 >> 31) & Q)) | 0;
+            v3 = (v3 - (((Q - 1 - v3) >> 31) & Q)) | 0;
+            w[wOff + c + 3] = v3;
+            let h3 = (Math.imul((v3 + 127) >> 7, 11275) + (1 << 23)) >> 24;
+            h3 ^= ((43 - h3) >> 31) & h3;
+            w1[wOff + c + 3] = h3;
+            w1Out[w1PackOff++] = h0 | (h1 << 6);
+            w1Out[w1PackOff++] = (h1 >> 2) | (h2 << 4);
+            w1Out[w1PackOff++] = (h2 >> 4) | (h3 << 2);
         }
-        else {
-            for (let c = 0; c < N; c += 4) {
-                let v0 = w[wOff + c];
-                v0 = (v0 + ((v0 >> 31) & Q)) | 0;
-                v0 = (v0 - (((Q - 1 - v0) >> 31) & Q)) | 0;
-                w[wOff + c] = v0;
-                let h0 = (Math.imul((v0 + 127) >> 7, 11275) + (1 << 23)) >> 24;
-                h0 ^= ((43 - h0) >> 31) & h0;
-                w1[wOff + c] = h0;
-                let v1 = w[wOff + c + 1];
-                v1 = (v1 + ((v1 >> 31) & Q)) | 0;
-                v1 = (v1 - (((Q - 1 - v1) >> 31) & Q)) | 0;
-                w[wOff + c + 1] = v1;
-                let h1 = (Math.imul((v1 + 127) >> 7, 11275) + (1 << 23)) >> 24;
-                h1 ^= ((43 - h1) >> 31) & h1;
-                w1[wOff + c + 1] = h1;
-                let v2 = w[wOff + c + 2];
-                v2 = (v2 + ((v2 >> 31) & Q)) | 0;
-                v2 = (v2 - (((Q - 1 - v2) >> 31) & Q)) | 0;
-                w[wOff + c + 2] = v2;
-                let h2 = (Math.imul((v2 + 127) >> 7, 11275) + (1 << 23)) >> 24;
-                h2 ^= ((43 - h2) >> 31) & h2;
-                w1[wOff + c + 2] = h2;
-                let v3 = w[wOff + c + 3];
-                v3 = (v3 + ((v3 >> 31) & Q)) | 0;
-                v3 = (v3 - (((Q - 1 - v3) >> 31) & Q)) | 0;
-                w[wOff + c + 3] = v3;
-                let h3 = (Math.imul((v3 + 127) >> 7, 11275) + (1 << 23)) >> 24;
-                h3 ^= ((43 - h3) >> 31) & h3;
-                w1[wOff + c + 3] = h3;
-                w1Out[w1PackOff++] = h0 | (h1 << 6);
-                w1Out[w1PackOff++] = (h1 >> 2) | (h2 << 4);
-                w1Out[w1PackOff++] = (h2 >> 4) | (h3 << 2);
-            }
-        }
-    };
-    // Compute `r0 = LowBits(w[rOff..] - cs2)` into `r0All[rOff..]`, branchlessly over Z_q.
-    const lowBitsSub = (r0All, rOff, w, cs2) => {
-        if (isGamma2_2) {
-            for (let c = 0; c < N; c++) {
-                let t = cs2[c];
-                t = (t + ((t >> 31) & Q)) | 0;
-                t = (t - (((Q_HALF - t) >> 31) & Q)) | 0;
-                let v = (w[rOff + c] - t) | 0;
-                v = (v + ((v >> 31) & Q)) | 0;
-                v = (v - (((Q - 1 - v) >> 31) & Q)) | 0;
-                const a1 = ((Math.imul((v + 127) >> 7, 1025) + (1 << 21)) >> 22) & 15;
-                let a0 = (v - Math.imul(a1, ALPHA)) | 0;
+    },
+    useHintAndPackW1(wApprox, hRow, w1Out, w1PackOff) {
+        const useOne = (idx) => {
+            let v = wApprox[idx];
+            v = (v + ((v >> 31) & Q)) | 0;
+            v = (v - (((Q - 1 - v) >> 31) & Q)) | 0;
+            let a1 = (Math.imul((v + 127) >> 7, 11275) + (1 << 23)) >> 24;
+            a1 ^= ((43 - a1) >> 31) & a1;
+            if (hRow[idx]) {
+                let a0 = (v - Math.imul(a1, ALPHA_1)) | 0;
                 a0 = (a0 - (((Q_HALF - a0) >> 31) & Q)) | 0;
-                r0All[rOff + c] = a0;
+                a1 = a0 > 0 ? (a1 === 43 ? 0 : a1 + 1) : a1 === 0 ? 43 : a1 - 1;
             }
+            return a1;
+        };
+        for (let c = 0; c < N; c += 4) {
+            const a0 = useOne(c);
+            const a1 = useOne(c + 1);
+            const a2 = useOne(c + 2);
+            const a3 = useOne(c + 3);
+            w1Out[w1PackOff++] = a0 | (a1 << 6);
+            w1Out[w1PackOff++] = (a1 >> 2) | (a2 << 4);
+            w1Out[w1PackOff++] = (a2 >> 4) | (a3 << 2);
         }
-        else {
-            for (let c = 0; c < N; c++) {
-                let t = cs2[c];
-                t = (t + ((t >> 31) & Q)) | 0;
-                t = (t - (((Q_HALF - t) >> 31) & Q)) | 0;
-                let v = (w[rOff + c] - t) | 0;
-                v = (v + ((v >> 31) & Q)) | 0;
-                v = (v - (((Q - 1 - v) >> 31) & Q)) | 0;
-                let a1 = (Math.imul((v + 127) >> 7, 11275) + (1 << 23)) >> 24;
-                a1 ^= ((43 - a1) >> 31) & a1;
-                let a0 = (v - Math.imul(a1, ALPHA)) | 0;
-                a0 = (a0 - (((Q_HALF - a0) >> 31) & Q)) | 0;
-                r0All[rOff + c] = a0;
+    },
+    lowBitsSubCheck(r0All, rOff, w, cs2, bound) {
+        const b1 = bound - 1;
+        let bad = 0;
+        for (let c = 0; c < N; c++) {
+            let v = (w[rOff + c] - centerQ(cs2[c])) | 0;
+            v = (v + ((v >> 31) & Q)) | 0;
+            v = (v - (((Q - 1 - v) >> 31) & Q)) | 0;
+            let a1 = (Math.imul((v + 127) >> 7, 11275) + (1 << 23)) >> 24;
+            a1 ^= ((43 - a1) >> 31) & a1;
+            let a0 = (v - Math.imul(a1, ALPHA_1)) | 0;
+            a0 = (a0 - (((Q_HALF - a0) >> 31) & Q)) | 0;
+            bad |= (b1 - a0) | (b1 + a0);
+            r0All[rOff + c] = a0;
+        }
+        return bad < 0;
+    },
+}))();
+const ALPHA_2 = 2 * GAMMA2_2;
+const ROUNDING_2 = /* @__PURE__ */ (() => ({
+    highBitsAndPackW1(w, wOff, w1, w1Out, w1PackOff) {
+        for (let c = 0; c < N; c += 2) {
+            let v0 = w[wOff + c];
+            v0 = (v0 + ((v0 >> 31) & Q)) | 0;
+            v0 = (v0 - (((Q - 1 - v0) >> 31) & Q)) | 0;
+            w[wOff + c] = v0;
+            const h0 = ((Math.imul((v0 + 127) >> 7, 1025) + (1 << 21)) >> 22) & 15;
+            w1[wOff + c] = h0;
+            let v1 = w[wOff + c + 1];
+            v1 = (v1 + ((v1 >> 31) & Q)) | 0;
+            v1 = (v1 - (((Q - 1 - v1) >> 31) & Q)) | 0;
+            w[wOff + c + 1] = v1;
+            const h1 = ((Math.imul((v1 + 127) >> 7, 1025) + (1 << 21)) >> 22) & 15;
+            w1[wOff + c + 1] = h1;
+            w1Out[w1PackOff++] = h0 | (h1 << 4);
+        }
+    },
+    useHintAndPackW1(wApprox, hRow, w1Out, w1PackOff) {
+        for (let c = 0; c < N; c += 2) {
+            let v0 = wApprox[c];
+            v0 = (v0 + ((v0 >> 31) & Q)) | 0;
+            v0 = (v0 - (((Q - 1 - v0) >> 31) & Q)) | 0;
+            let a10 = ((Math.imul((v0 + 127) >> 7, 1025) + (1 << 21)) >> 22) & 15;
+            if (hRow[c]) {
+                let a00 = (v0 - Math.imul(a10, ALPHA_2)) | 0;
+                a00 = (a00 - (((Q_HALF - a00) >> 31) & Q)) | 0;
+                a10 = a00 > 0 ? (a10 + 1) & 15 : (a10 - 1) & 15;
             }
-        }
-    };
-    // Recover `w'1 = UseHint(hRow, wApprox)` and pack directly into `w1Out[w1PackOff..]`.
-    const useHintAndPackW1 = (wApprox, hRow, w1Out, w1PackOff) => {
-        if (isGamma2_2) {
-            for (let c = 0; c < N; c += 2) {
-                let v0 = wApprox[c];
-                v0 = (v0 + ((v0 >> 31) & Q)) | 0;
-                v0 = (v0 - (((Q - 1 - v0) >> 31) & Q)) | 0;
-                let a10 = ((Math.imul((v0 + 127) >> 7, 1025) + (1 << 21)) >> 22) & 15;
-                if (hRow[c]) {
-                    let a00 = (v0 - Math.imul(a10, ALPHA)) | 0;
-                    a00 = (a00 - (((Q_HALF - a00) >> 31) & Q)) | 0;
-                    a10 = a00 > 0 ? (a10 + 1) & 15 : (a10 - 1) & 15;
-                }
-                let v1 = wApprox[c + 1];
-                v1 = (v1 + ((v1 >> 31) & Q)) | 0;
-                v1 = (v1 - (((Q - 1 - v1) >> 31) & Q)) | 0;
-                let a11 = ((Math.imul((v1 + 127) >> 7, 1025) + (1 << 21)) >> 22) & 15;
-                if (hRow[c + 1]) {
-                    let a01 = (v1 - Math.imul(a11, ALPHA)) | 0;
-                    a01 = (a01 - (((Q_HALF - a01) >> 31) & Q)) | 0;
-                    a11 = a01 > 0 ? (a11 + 1) & 15 : (a11 - 1) & 15;
-                }
-                w1Out[w1PackOff++] = a10 | (a11 << 4);
+            let v1 = wApprox[c + 1];
+            v1 = (v1 + ((v1 >> 31) & Q)) | 0;
+            v1 = (v1 - (((Q - 1 - v1) >> 31) & Q)) | 0;
+            let a11 = ((Math.imul((v1 + 127) >> 7, 1025) + (1 << 21)) >> 22) & 15;
+            if (hRow[c + 1]) {
+                let a01 = (v1 - Math.imul(a11, ALPHA_2)) | 0;
+                a01 = (a01 - (((Q_HALF - a01) >> 31) & Q)) | 0;
+                a11 = a01 > 0 ? (a11 + 1) & 15 : (a11 - 1) & 15;
             }
+            w1Out[w1PackOff++] = a10 | (a11 << 4);
         }
-        else {
-            const useOne = (idx) => {
-                let v = wApprox[idx];
-                v = (v + ((v >> 31) & Q)) | 0;
-                v = (v - (((Q - 1 - v) >> 31) & Q)) | 0;
-                let a1 = (Math.imul((v + 127) >> 7, 11275) + (1 << 23)) >> 24;
-                a1 ^= ((43 - a1) >> 31) & a1;
-                if (hRow[idx]) {
-                    let a0 = (v - Math.imul(a1, ALPHA)) | 0;
-                    a0 = (a0 - (((Q_HALF - a0) >> 31) & Q)) | 0;
-                    a1 = a0 > 0 ? (a1 === 43 ? 0 : a1 + 1) : a1 === 0 ? 43 : a1 - 1;
-                }
-                return a1;
-            };
-            for (let c = 0; c < N; c += 4) {
-                const a0 = useOne(c);
-                const a1 = useOne(c + 1);
-                const a2 = useOne(c + 2);
-                const a3 = useOne(c + 3);
-                w1Out[w1PackOff++] = a0 | (a1 << 6);
-                w1Out[w1PackOff++] = (a1 >> 2) | (a2 << 4);
-                w1Out[w1PackOff++] = (a2 >> 4) | (a3 << 2);
-            }
+    },
+    lowBitsSubCheck(r0All, rOff, w, cs2, bound) {
+        const b1 = bound - 1;
+        let bad = 0;
+        for (let c = 0; c < N; c++) {
+            let v = (w[rOff + c] - centerQ(cs2[c])) | 0;
+            v = (v + ((v >> 31) & Q)) | 0;
+            v = (v - (((Q - 1 - v) >> 31) & Q)) | 0;
+            const a1 = ((Math.imul((v + 127) >> 7, 1025) + (1 << 21)) >> 22) & 15;
+            let a0 = (v - Math.imul(a1, ALPHA_2)) | 0;
+            a0 = (a0 - (((Q_HALF - a0) >> 31) & Q)) | 0;
+            bad |= (b1 - a0) | (b1 + a0);
+            r0All[rOff + c] = a0;
         }
-    };
-    return { highBitsAndPackW1, lowBitsSub, useHintAndPackW1 };
+        return bad < 0;
+    },
+}))();
+const INV_Q = 1 / Q;
+function matRowMul4(w, wOff, A, aRow, z) {
+    const a0 = aRow, a1 = aRow + 256, a2 = aRow + 512, a3 = aRow + 768;
+    for (let c = 0; c < N; c++) {
+        const sum = A[a0 + c] * z[c] + A[a1 + c] * z[256 + c] + A[a2 + c] * z[512 + c] + A[a3 + c] * z[768 + c];
+        w[wOff + c] = (sum - ((sum * INV_Q) | 0) * Q) | 0;
+    }
+}
+function matRowMul5(w, wOff, A, aRow, z) {
+    const a0 = aRow, a1 = aRow + 256, a2 = aRow + 512, a3 = aRow + 768, a4 = aRow + 1024;
+    for (let c = 0; c < N; c++) {
+        const sum = A[a0 + c] * z[c] +
+            A[a1 + c] * z[256 + c] +
+            A[a2 + c] * z[512 + c] +
+            A[a3 + c] * z[768 + c] +
+            A[a4 + c] * z[1024 + c];
+        w[wOff + c] = (sum - ((sum * INV_Q) | 0) * Q) | 0;
+    }
+}
+function matRowMul7(w, wOff, A, aRow, z) {
+    const a0 = aRow, a1 = aRow + 256, a2 = aRow + 512, a3 = aRow + 768, a4 = aRow + 1024, a5 = aRow + 1280, a6 = aRow + 1536;
+    for (let c = 0; c < N; c++) {
+        const sum = A[a0 + c] * z[c] +
+            A[a1 + c] * z[256 + c] +
+            A[a2 + c] * z[512 + c] +
+            A[a3 + c] * z[768 + c] +
+            A[a4 + c] * z[1024 + c] +
+            A[a5 + c] * z[1280 + c] +
+            A[a6 + c] * z[1536 + c];
+        w[wOff + c] = (sum - ((sum * INV_Q) | 0) * Q) | 0;
+    }
 }
 // Instantiate one ML-DSA parameter set from the Table 1 lattice constants plus the
 // Table 2 byte lengths / hash-width choices used by the public wrappers below.
-function getDilithium(opts_) {
+function getDilithium(opts_, coders) {
     const opts = opts_;
     const { K, L, GAMMA1, GAMMA2, TAU, ETA, OMEGA } = opts;
     const { CRH_BYTES, TR_BYTES, C_TILDE_BYTES, securityLevel } = opts;
-    if (![2, 4].includes(ETA))
-        throw new Error('Wrong ETA');
-    if (![GAMMA1_17, GAMMA1_19].includes(GAMMA1))
-        throw new Error('Wrong GAMMA1');
-    if (![GAMMA2_1, GAMMA2_2].includes(GAMMA2))
-        throw new Error('Wrong GAMMA2');
+    const { packEta, unpackEta, expandEta, packZ, unpackZ, rounding, matRowMul } = coders;
+    const { highBitsAndPackW1, lowBitsSubCheck, useHintAndPackW1 } = rounding;
     const BETA = TAU * ETA;
-    const isGamma2_2 = GAMMA2 === GAMMA2_2;
-    const INV_Q = 1 / Q;
-    const { highBitsAndPackW1, lowBitsSub, useHintAndPackW1 } = getRounding(GAMMA2);
     const ETA_POLY_BYTES = ETA === 2 ? 96 : 128;
     const Z_POLY_BYTES = GAMMA1 === GAMMA1_17 ? 576 : 640;
-    const W1_POLY_BYTES = isGamma2_2 ? 128 : 192;
+    const W1_POLY_BYTES = GAMMA2 === GAMMA2_2 ? 128 : 192;
     const PK_LEN = 32 + K * 320;
     const SK_LEN = 32 + 32 + TR_BYTES + (L + K) * ETA_POLY_BYTES + K * 416;
     const SIG_LEN = C_TILDE_BYTES + L * Z_POLY_BYTES + OMEGA + K;
-    const packEta = ETA === 2 ? packEta2 : packEta4;
-    const unpackEta = ETA === 2 ? unpackEta2 : unpackEta4;
-    const packZ = GAMMA1 === GAMMA1_17 ? packZ18 : packZ20;
-    const unpackZ = GAMMA1 === GAMMA1_17 ? unpackZ18 : unpackZ20;
-    // Fused float64 row dot product `w[wOff..wOff+255] = sum_{j=0}^{L-1} A[i][j] * z[j] mod Q`.
-    // Worst-case unreduced magnitude is `7 * Q * 9*Q = 63*Q^2 ≈ 4.42e15 < 2^53` (exact in float64),
-    // with quotient `<= 63*Q < 2^29 << 2^31`, so one reduction suffices and outputs lie in `[-Q, Q]`.
-    const matRowMul = (w, wOff, A, aRow, z) => {
-        const a0 = aRow;
-        const a1 = aRow + 256;
-        const a2 = aRow + 512;
-        const a3 = aRow + 768;
-        if (L === 7) {
-            const a4 = aRow + 1024;
-            const a5 = aRow + 1280;
-            const a6 = aRow + 1536;
-            for (let c = 0; c < N; c++) {
-                const sum = A[a0 + c] * z[c] +
-                    A[a1 + c] * z[256 + c] +
-                    A[a2 + c] * z[512 + c] +
-                    A[a3 + c] * z[768 + c] +
-                    A[a4 + c] * z[1024 + c] +
-                    A[a5 + c] * z[1280 + c] +
-                    A[a6 + c] * z[1536 + c];
-                w[wOff + c] = (sum - ((sum * INV_Q) | 0) * Q) | 0;
-            }
-        }
-        else if (L === 5) {
-            const a4 = aRow + 1024;
-            for (let c = 0; c < N; c++) {
-                const sum = A[a0 + c] * z[c] +
-                    A[a1 + c] * z[256 + c] +
-                    A[a2 + c] * z[512 + c] +
-                    A[a3 + c] * z[768 + c] +
-                    A[a4 + c] * z[1024 + c];
-                w[wOff + c] = (sum - ((sum * INV_Q) | 0) * Q) | 0;
-            }
-        }
-        else {
-            for (let c = 0; c < N; c++) {
-                const sum = A[a0 + c] * z[c] +
-                    A[a1 + c] * z[256 + c] +
-                    A[a2 + c] * z[512 + c] +
-                    A[a3 + c] * z[768 + c];
-                w[wOff + c] = (sum - ((sum * INV_Q) | 0) * Q) | 0;
-            }
-        }
-    };
-    // FIPS 204 Algorithm 34 (ExpandMask): squeeze Z_POLY_BYTES (576 or 640) from SHAKE256.
-    const expandMask = (sp, rhoPrime, kappa, maskBuf, out, outOff) => {
-        const { st, st32 } = sp;
-        st32.fill(0);
-        st.set(rhoPrime, 0);
-        st[64] = kappa & 0xff;
-        st[65] = (kappa >> 8) & 0xff;
-        st[66] = 0x1f;
-        st[135] = 0x80;
+    // FIPS 204 Algorithm 34 (ExpandMask): squeeze Z_POLY_BYTES (576 = 72 lanes or 640 = 80 lanes)
+    // directly from BI+LC SHAKE256 using a precomputed `rhoPrime` template.
+    const tailMaskLanes = (Z_POLY_BYTES - 544) >>> 3; // 4 (ml_dsa44) or 12 (ml_dsa65/87)
+    const expandMask = (sp, tpl, kappa, maskBuf, out, outOff) => {
+        const { s, t } = sp;
+        s.set(tpl);
+        const lo8 = unshuffle32((kappa & 0xffff) | 0x1f0000);
+        s[16] ^= lo8 & 0xffff;
+        s[17] ^= lo8 >>> 16;
         let off = 0;
-        for (let b = 0; b < 4; b++) {
-            permute(st32);
-            maskBuf.set(st.subarray(0, 136), off);
-            off += 136;
+        for (let b = 0; b < 5; b++) {
+            keccakP1600BI(s, t);
+            const nLanes = b < 4 ? 17 : tailMaskLanes;
+            unpackBILanes(maskBuf, off, s, nLanes);
+            off += nLanes << 3;
         }
-        permute(st32);
-        maskBuf.set(st.subarray(0, Z_POLY_BYTES - 544), off);
         unpackZ(out, outOff, maskBuf, 0);
     };
     const signRandBytes = 32;
@@ -815,10 +889,11 @@ function getDilithium(opts_) {
                 const rho = seedExpanded.subarray(0, 32);
                 const rhoPrime = seedExpanded.subarray(32, 96);
                 const K_ = seedExpanded.subarray(96, 128);
+                initRhoPrimeTpl(sp.tpl, rhoPrime);
                 for (let i = 0; i < L; i++)
-                    expandEta(sp, rhoPrime, i, ETA, s1, i * N);
+                    expandEta(sp, sp.tpl, i, s1, i * N);
                 for (let i = 0; i < K; i++)
-                    expandEta(sp, rhoPrime, L + i, ETA, s2, i * N);
+                    expandEta(sp, sp.tpl, L + i, s2, i * N);
                 s1Hat.set(s1);
                 for (let i = 0; i < L; i++)
                     nttForward(s1Hat, i * N);
@@ -832,11 +907,12 @@ function getDilithium(opts_) {
                     packEta(secretKey, skOff, s1, i * N);
                 for (let i = 0; i < K; i++, skOff += ETA_POLY_BYTES)
                     packEta(secretKey, skOff, s2, i * N);
+                initRhoTpl(sp.tpl, rho);
                 for (let i = 0, pkOff = 32; i < K; i++, pkOff += 320, skOff += 416) {
                     // t ← NTT^-1(A * NTT(s1)) + s2
                     acc.fill(0);
                     for (let j = 0; j < L; j++)
-                        expandPolyAMAC(sp, rho, j, i, acc, s1Hat, j * N);
+                        expandPolyAMAC(sp, sp.tpl, j, i, acc, s1Hat, j * N);
                     for (let c = 0; c < N; c++) {
                         const s = acc[c];
                         t[c] = (s - ((s * INV_Q) | 0) * Q) | 0;
@@ -851,8 +927,8 @@ function getDilithium(opts_) {
                 return { publicKey, secretKey };
             }
             finally {
-                cleanBytes(sp.st, seedDst, seedExpanded, s1, s2, s1Hat, t, t0, t1);
-                acc.fill(0);
+                cleanSponge(sp);
+                cleanBytes(seedDst, seedExpanded, s1, s2, s1Hat, t, t0, t1, acc);
             }
         },
         getPublicKey: (secretKey) => {
@@ -875,10 +951,11 @@ function getDilithium(opts_) {
                 }
                 const publicKey = new Uint8Array(PK_LEN);
                 publicKey.set(rho, 0);
+                initRhoTpl(sp.tpl, rho);
                 for (let i = 0, pkOff = 32; i < K; i++, pkOff += 320) {
                     acc.fill(0);
                     for (let j = 0; j < L; j++)
-                        expandPolyAMAC(sp, rho, j, i, acc, s1Hat, j * N);
+                        expandPolyAMAC(sp, sp.tpl, j, i, acc, s1Hat, j * N);
                     for (let c = 0; c < N; c++) {
                         const s = acc[c];
                         tmp[c] = (s - ((s * INV_Q) | 0) * Q) | 0;
@@ -891,8 +968,8 @@ function getDilithium(opts_) {
                 return publicKey;
             }
             finally {
-                cleanBytes(sp.st, s1Hat, s2, tmp, t1);
-                acc.fill(0);
+                cleanSponge(sp);
+                cleanBytes(s1Hat, s2, tmp, t1, acc);
             }
         },
         // NOTE: random is optional.
@@ -944,26 +1021,36 @@ function getDilithium(opts_) {
             const _K = secretKey.subarray(32, 64);
             const tr = secretKey.subarray(64, 64 + TR_BYTES);
             const sp = newSponge();
-            const A = new Int32Array(K * L * N);
+            const aLen = K * L * N;
+            const lLen = L * N;
+            const kLen = K * N;
+            // Single Int32Array slab for signing scratch: A | y | zNtt | w | cHat | zOut | tmp | r0All
+            const slab = new Int32Array(aLen + 3 * lLen + 2 * kLen + 2 * N);
+            let sOff = 0;
+            const A = slab.subarray(sOff, (sOff += aLen));
+            const y = slab.subarray(sOff, (sOff += lLen));
+            const zNtt = slab.subarray(sOff, (sOff += lLen));
+            const w = slab.subarray(sOff, (sOff += kLen));
+            const cHat = slab.subarray(sOff, (sOff += N));
+            const zOut = slab.subarray(sOff, (sOff += lLen));
+            const tmp = slab.subarray(sOff, (sOff += N));
+            const r0All = slab.subarray(sOff, (sOff += kLen));
             const mu = externalMu ? msg : new Uint8Array(CRH_BYTES);
             const rhoprime = new Uint8Array(CRH_BYTES);
             const maskBuf = new Uint8Array(Z_POLY_BYTES);
-            const y = new Int32Array(L * N);
-            const zNtt = new Int32Array(L * N);
-            const w = new Int32Array(K * N);
-            const w1 = new Uint8Array(K * N);
+            const w1 = new Uint8Array(kLen);
             const cTildeIn = new Uint8Array(CRH_BYTES + K * W1_POLY_BYTES);
             const cTilde = new Uint8Array(C_TILDE_BYTES);
-            const cHat = new Int32Array(N);
-            const zOut = new Int32Array(L * N);
-            const tmp = new Int32Array(N);
-            const r0All = new Int32Array(K * N);
             const hintBuf = new Uint8Array(OMEGA + K);
+            const zBound1 = GAMMA1 - BETA - 1;
+            const r0Bound = GAMMA2 - BETA;
+            const gamma2_1 = GAMMA2 - 1;
             try {
                 // A ← ExpandA(ρ)
+                initRhoTpl(sp.tpl, rho);
                 for (let i = 0; i < K; i++) {
                     for (let j = 0; j < L; j++)
-                        expandPolyA(sp, rho, j, i, A, (i * L + j) * N);
+                        expandPolyA(sp, sp.tpl, j, i, A, (i * L + j) * N);
                 }
                 // 6: µ ← H(tr || M, 512)
                 if (!externalMu)
@@ -974,11 +1061,12 @@ function getDilithium(opts_) {
                 if (ownRnd)
                     cleanBytes(rnd);
                 cTildeIn.set(mu, 0);
+                initRhoPrimeTpl(sp.tpl, rhoprime);
                 // Rejection sampling loop
                 main_loop: for (let kappa = 0;;) {
                     // y ← ExpandMask(ρ′, κ)
                     for (let i = 0; i < L; i++, kappa++) {
-                        expandMask(sp, rhoprime, kappa, maskBuf, y, i * N);
+                        expandMask(sp, sp.tpl, kappa, maskBuf, y, i * N);
                     }
                     zNtt.set(y);
                     for (let i = 0; i < L; i++)
@@ -995,16 +1083,18 @@ function getDilithium(opts_) {
                     // Verifier's challenge: c ← SampleInBall(c˜); cˆ ← NTT(c)
                     sampleInBall(sp, cTilde, TAU, cHat);
                     nttForward(cHat, 0);
-                    // z ← y + NTT^-1(cˆ ◦ sˆ1); reject if ||z||∞ >= γ1 − β
+                    // z ← y + NTT^-1(cˆ ◦ sˆ1); fused center + add + branchless ||z||∞ < γ1 − β check.
                     for (let i = 0; i < L; i++) {
                         const zOff = i * N;
                         mulNTTInto(tmp, s1Hat, zOff, cHat);
                         nttInverse(tmp, 0);
-                        polyCenter(tmp);
-                        // Centered cs1 + y is strictly within (-Q/2, Q/2).
-                        for (let c = 0; c < N; c++)
-                            zOut[zOff + c] = (tmp[c] + y[zOff + c]) | 0;
-                        if (polyChknormCentered(zOut, zOff, GAMMA1 - BETA))
+                        let bad = 0;
+                        for (let c = 0; c < N; c++) {
+                            const zc = (centerQ(tmp[c]) + y[zOff + c]) | 0;
+                            bad |= (zBound1 - zc) | (zBound1 + zc);
+                            zOut[zOff + c] = zc;
+                        }
+                        if (bad < 0)
                             continue main_loop;
                     }
                     // FIPS 204 Algorithm 7 order: check all K polynomials of r0 = LowBits(w - cs2)
@@ -1013,32 +1103,34 @@ function getDilithium(opts_) {
                         const rOff = i * N;
                         mulNTTInto(tmp, s2Hat, rOff, cHat);
                         nttInverse(tmp, 0);
-                        lowBitsSub(r0All, rOff, w, tmp);
-                        if (polyChknormCentered(r0All, rOff, GAMMA2 - BETA))
+                        if (lowBitsSubCheck(r0All, rOff, w, tmp, r0Bound))
                             continue main_loop;
                     }
-                    // Compute ct0, check ||ct0||∞ < γ2, and encode hints directly into hintBuf.
+                    // Compute ct0, check ||ct0||∞ < γ2 branchlessly, and encode hints directly into hintBuf.
                     let cnt = 0;
                     hintBuf.fill(0);
                     for (let i = 0; i < K; i++) {
                         const hOff = i * N;
                         mulNTTInto(tmp, t0Hat, hOff, cHat);
                         nttInverse(tmp, 0);
-                        polyCenter(tmp);
-                        if (polyChknormCentered(tmp, 0, GAMMA2))
-                            continue main_loop;
-                        // Section 5.1 MakeHint on signed `r0 + ct0`: equivalent to
-                        // `z > GAMMA2 || z < -GAMMA2 || (z === -GAMMA2 && w1 !== 0)`.
+                        let bad = 0;
                         for (let c = 0; c < N; c++) {
-                            const zSigned = (r0All[hOff + c] + tmp[c]) | 0;
+                            const v = centerQ(tmp[c]);
+                            bad |= (gamma2_1 - v) | (gamma2_1 + v);
+                            // Section 5.1 MakeHint on signed `r0 + ct0`: equivalent to
+                            // `z > GAMMA2 || z < -GAMMA2 || (z === -GAMMA2 && w1 !== 0)`.
+                            const zSigned = (r0All[hOff + c] + v) | 0;
                             if (zSigned > GAMMA2 ||
                                 zSigned < -GAMMA2 ||
                                 (zSigned === -GAMMA2 && w1[hOff + c] !== 0)) {
                                 if (cnt >= OMEGA)
-                                    continue main_loop;
-                                hintBuf[cnt++] = c;
+                                    bad = -1;
+                                else
+                                    hintBuf[cnt++] = c;
                             }
                         }
+                        if (bad < 0)
+                            continue main_loop;
                         hintBuf[OMEGA + i] = cnt;
                     }
                     // σ ← sigEncode(c˜, z mod±q, h)
@@ -1052,7 +1144,8 @@ function getDilithium(opts_) {
                 }
             }
             finally {
-                cleanBytes(sp.st, A, s1Hat, s2Hat, t0Hat, rhoprime, maskBuf, y, zNtt, w, w1, cTildeIn, cTilde, cHat, zOut, tmp, r0All, hintBuf);
+                cleanSponge(sp);
+                cleanBytes(slab, s1Hat, s2Hat, t0Hat, rhoprime, maskBuf, w1, cTildeIn, cTilde, hintBuf);
                 if (ownRnd)
                     cleanBytes(rnd);
                 // `externalMu` hands ownership of `mu` to the caller, so only wipe internally derived mu.
@@ -1118,6 +1211,7 @@ function getDilithium(opts_) {
             const wApprox = new Int32Array(N);
             const t1Poly = new Int32Array(N);
             const hRow = new Uint8Array(N);
+            initRhoTpl(sp.tpl, rho);
             for (let i = 0, hStart = 0, w1PackOff = CRH_BYTES; i < K; i++, w1PackOff += W1_POLY_BYTES) {
                 unpackT1(t1Poly, publicKey, 32 + i * 320);
                 for (let c = 0; c < N; c++)
@@ -1126,7 +1220,7 @@ function getDilithium(opts_) {
                 // wApprox = NTT^-1(A[i] * z - c * t1[i] * 2^d)
                 acc.fill(0);
                 for (let j = 0; j < L; j++)
-                    expandPolyAMAC(sp, rho, j, i, acc, z, j * N);
+                    expandPolyAMAC(sp, sp.tpl, j, i, acc, z, j * N);
                 for (let c = 0; c < N; c++) {
                     const ti = t1Poly[c];
                     const ci = cHat[c];
@@ -1230,6 +1324,14 @@ export const ml_dsa44 = /* @__PURE__ */ (() => getDilithium({
     TR_BYTES: 64,
     C_TILDE_BYTES: 32,
     securityLevel: 128,
+}, {
+    packEta: packEta2,
+    unpackEta: unpackEta2,
+    expandEta: expandEta2,
+    packZ: packZ18,
+    unpackZ: unpackZ18,
+    rounding: ROUNDING_1,
+    matRowMul: matRowMul4,
 }))();
 /** ML-DSA-65 for 192-bit security level. Not recommended after 2030, as per ASD. */
 export const ml_dsa65 = /* @__PURE__ */ (() => getDilithium({
@@ -1238,6 +1340,14 @@ export const ml_dsa65 = /* @__PURE__ */ (() => getDilithium({
     TR_BYTES: 64,
     C_TILDE_BYTES: 48,
     securityLevel: 192,
+}, {
+    packEta: packEta4,
+    unpackEta: unpackEta4,
+    expandEta: expandEta4,
+    packZ: packZ20,
+    unpackZ: unpackZ20,
+    rounding: ROUNDING_2,
+    matRowMul: matRowMul5,
 }))();
 /** ML-DSA-87 for 256-bit security level. OK after 2030, as per ASD. */
 export const ml_dsa87 = /* @__PURE__ */ (() => getDilithium({
@@ -1246,6 +1356,14 @@ export const ml_dsa87 = /* @__PURE__ */ (() => getDilithium({
     TR_BYTES: 64,
     C_TILDE_BYTES: 64,
     securityLevel: 256,
+}, {
+    packEta: packEta2,
+    unpackEta: unpackEta2,
+    expandEta: expandEta2,
+    packZ: packZ20,
+    unpackZ: unpackZ20,
+    rounding: ROUNDING_2,
+    matRowMul: matRowMul7,
 }))();
 // NOTE: for tests only, don't use. Exposes the exact lazy-arithmetic kernels so tests can sweep
 // each one over the full range its producer emits, instead of re-implementing them in test code.
@@ -1253,7 +1371,7 @@ export const __tests = /* @__PURE__ */ (() => Object.freeze({
     nttForward,
     nttInverse,
     mulNTTInto,
-    polyCenter,
+    centerQ,
     power2RoundInto,
-    getRounding,
+    getRounding: (gamma2) => (gamma2 === GAMMA2_2 ? ROUNDING_2 : ROUNDING_1),
 }))();
