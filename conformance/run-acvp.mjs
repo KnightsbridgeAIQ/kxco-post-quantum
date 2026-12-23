@@ -260,7 +260,7 @@ function signerFor(alg, g, t) {
   if (g.signatureInterface === 'internal') {
     if (!alg.internal) return { reason: 'backend exposes no internal interface' }
     // externalMu is an ML-DSA option. SLH-DSA groups do not carry the field, and
-    // @noble/post-quantum 0.8.0 rejects an option it does not recognise.
+    // @noble/post-quantum (0.8.0 and later) rejects an option it does not recognise.
     const extraOpts = 'externalMu' in g ? { externalMu: g.externalMu === true } : {}
     return { signer: alg.internal, extraOpts }
   }
