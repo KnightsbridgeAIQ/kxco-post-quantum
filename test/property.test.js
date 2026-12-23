@@ -11,7 +11,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { mlDsa, mlDsa87, mlKem, fingerprint, kidEquals, deriveSeed, seed as seedmod, jws, webhook } from '../src/index.js'
 
 // Signing is milliseconds per case, so a modest run count keeps the suite fast
@@ -30,19 +30,19 @@ const context = fc.string({ maxLength: 60, size: 'max' })
 const signer = mlDsa.keypairFromMaster(new Uint8Array(32).fill(7), 'property-tests-v1')
 const signer87 = mlDsa87.keypairFromMaster(new Uint8Array(32).fill(7), 'property-tests-87-v1')
 
-test('the harness fails a property that is false', () => {
-  assert.throws(() => fc.assert(fc.property(fc.integer(), (n) => n + 1 === n), { numRuns: 10 }))
+test('the harness fails a property that is false', async () => {
+  await assert.rejects(fc.assert(fc.property(fc.integer(), (n) => n + 1 === n), { numRuns: 10 }))
 })
 
-test('ML-DSA-65: any message signed under any context verifies under that context', () => {
-  fc.assert(fc.property(message, context, (msg, ctx) => {
+test('ML-DSA-65: any message signed under any context verifies under that context', async () => {
+  await fc.assert(fc.property(message, context, (msg, ctx) => {
     const sig = mlDsa.sign(signer.secretKey, msg, { context: ctx })
     return mlDsa.verify(signer.publicKey, msg, sig, { context: ctx }) === true
   }), RUNS)
 })
 
-test('ML-DSA-65: a signature does not verify for a different message', () => {
-  fc.assert(fc.property(fc.uint8Array({ minLength: 1, maxLength: 256, size: 'max' }), fc.nat(), (msg, at) => {
+test('ML-DSA-65: a signature does not verify for a different message', async () => {
+  await fc.assert(fc.property(fc.uint8Array({ minLength: 1, maxLength: 256, size: 'max' }), fc.nat(), (msg, at) => {
     const sig = mlDsa.sign(signer.secretKey, msg)
     const other = Uint8Array.from(msg)
     other[at % other.length] ^= 0x01
@@ -50,15 +50,15 @@ test('ML-DSA-65: a signature does not verify for a different message', () => {
   }), RUNS)
 })
 
-test('ML-DSA-65: a signature does not verify under a different context', () => {
-  fc.assert(fc.property(message, context, context, (msg, a, b) => {
+test('ML-DSA-65: a signature does not verify under a different context', async () => {
+  await fc.assert(fc.property(message, context, context, (msg, a, b) => {
     fc.pre(a !== b)
     const sig = mlDsa.sign(signer.secretKey, msg, { context: a })
     return mlDsa.verify(signer.publicKey, msg, sig, { context: b }) === false
   }), RUNS)
 })
 
-test('ML-DSA-65: verify fails closed on an arbitrary signature', () => {
+test('ML-DSA-65: verify fails closed on an arbitrary signature', async () => {
   // Junk of any length up to 4000 bytes, and junk of exactly the 3309 bytes an
   // ML-DSA-65 signature is, which is the only length that reaches the
   // verification arithmetic rather than stopping at the length check.
@@ -66,17 +66,17 @@ test('ML-DSA-65: verify fails closed on an arbitrary signature', () => {
     fc.uint8Array({ maxLength: 4000, size: 'max' }),
     fc.uint8Array({ minLength: 3309, maxLength: 3309 }),
   )
-  fc.assert(fc.property(message, junk, (msg, sig) => {
+  await fc.assert(fc.property(message, junk, (msg, sig) => {
     return mlDsa.verify(signer.publicKey, msg, Buffer.from(sig).toString('hex')) === false
   }), RUNS)
 })
 
-test('ML-DSA-65 and ML-DSA-87: verify gives the same answer for a signature as hex and as bytes', () => {
+test('ML-DSA-65 and ML-DSA-87: verify gives the same answer for a signature as hex and as bytes', async () => {
   // Half the cases change one byte first, so the property is held on both
   // answers. The last line is the control: an implementation that returned
   // false for every form would agree with itself and still fail here.
   const sets = [[mlDsa, signer], [mlDsa87, signer87]]
-  fc.assert(fc.property(fc.constantFrom(0, 1), message, fc.boolean(), fc.nat(), (which, msg, tamper, at) => {
+  await fc.assert(fc.property(fc.constantFrom(0, 1), message, fc.boolean(), fc.nat(), (which, msg, tamper, at) => {
     const [impl, kp] = sets[which]
     const bytes = Buffer.from(impl.sign(kp.secretKey, msg), 'hex')
     if (tamper) bytes[at % bytes.length] ^= 0x01
@@ -87,16 +87,16 @@ test('ML-DSA-65 and ML-DSA-87: verify gives the same answer for a signature as h
   }), RUNS)
 })
 
-test('key derivation: the same master and info always give the same keys', () => {
-  fc.assert(fc.property(master, info, (m, i) => {
+test('key derivation: the same master and info always give the same keys', async () => {
+  await fc.assert(fc.property(master, info, (m, i) => {
     const a = mlDsa.keypairFromMaster(m, i)
     const b = mlDsa.keypairFromMaster(Uint8Array.from(m), i)
     return Buffer.from(a.publicKey).equals(Buffer.from(b.publicKey)) && kidEquals(fingerprint(a.publicKey), fingerprint(b.publicKey))
   }), RUNS)
 })
 
-test('deriveSeed: returns exactly the length asked for, and different info gives different output', () => {
-  fc.assert(fc.property(master, info, info, fc.integer({ min: 16, max: 128 }), (m, a, b, len) => {
+test('deriveSeed: returns exactly the length asked for, and different info gives different output', async () => {
+  await fc.assert(fc.property(master, info, info, fc.integer({ min: 16, max: 128 }), (m, a, b, len) => {
     fc.pre(a !== b)
     const x = deriveSeed(m, a, len)
     const y = deriveSeed(m, b, len)
@@ -104,8 +104,8 @@ test('deriveSeed: returns exactly the length asked for, and different info gives
   }), RUNS)
 })
 
-test('ML-KEM-768: decapsulation recovers exactly the encapsulated secret', () => {
-  fc.assert(fc.property(master, info, (m, i) => {
+test('ML-KEM-768: decapsulation recovers exactly the encapsulated secret', async () => {
+  await fc.assert(fc.property(master, info, (m, i) => {
     const k = mlKem.keypairFromMaster(m, i)
     const { ciphertext, sharedSecret } = mlKem.encapsulate(k.publicKey)
     const recovered = mlKem.decapsulate(ciphertext, k.secretKey)
@@ -113,20 +113,20 @@ test('ML-KEM-768: decapsulation recovers exactly the encapsulated secret', () =>
   }), RUNS)
 })
 
-test('fingerprint: always 16 hex characters, and kidEquals agrees with equality', () => {
-  fc.assert(fc.property(fc.uint8Array({ minLength: 1, maxLength: 2600, size: 'max' }), fc.uint8Array({ minLength: 1, maxLength: 2600, size: 'max' }), (a, b) => {
+test('fingerprint: always 16 hex characters, and kidEquals agrees with equality', async () => {
+  await fc.assert(fc.property(fc.uint8Array({ minLength: 1, maxLength: 2600, size: 'max' }), fc.uint8Array({ minLength: 1, maxLength: 2600, size: 'max' }), (a, b) => {
     const fa = fingerprint(a)
     const fb = fingerprint(b)
     return /^[0-9a-f]{16}$/.test(fa) && kidEquals(fa, fa) && kidEquals(fa, fb) === (fa === fb)
   }), RUNS)
 })
 
-test('compact JWS: any JSON payload round-trips, and a changed payload is refused', () => {
+test('compact JWS: any JSON payload round-trips, and a changed payload is refused', async () => {
   // Keys carry a prefix so a generated key can never be `forged` (which would make
   // the tampered token identical to the real one) or `__proto__`.
   const key = fc.stringMatching(/^k_[a-z0-9]{1,10}$/)
   const payload = fc.dictionary(key, fc.oneof(fc.string({ maxLength: 40 }), fc.integer(), fc.boolean()), { maxKeys: 6 })
-  fc.assert(fc.property(payload, (body) => {
+  await fc.assert(fc.property(payload, (body) => {
     const token = jws.signJws(body, signer.secretKey)
     const ok = jws.verifyJws(token, signer.publicKey)
     const [h, , s] = token.split('.')
@@ -135,15 +135,15 @@ test('compact JWS: any JSON payload round-trips, and a changed payload is refuse
   }), RUNS)
 })
 
-test('compact JWS: the header reader never throws on arbitrary text', () => {
-  fc.assert(fc.property(fc.string({ maxLength: 300, size: 'max' }), (text) => {
+test('compact JWS: the header reader never throws on arbitrary text', async () => {
+  await fc.assert(fc.property(fc.string({ maxLength: 300, size: 'max' }), (text) => {
     const h = jws.decodeJwsHeader(text)
     return h === null || (typeof h === 'object' && !Array.isArray(h))
   }), { numRuns: 500 })
 })
 
-test('seed-form JWK: export then import gives back the same key', () => {
-  fc.assert(fc.property(master, info, (m, i) => {
+test('seed-form JWK: export then import gives back the same key', async () => {
+  await fc.assert(fc.property(master, info, (m, i) => {
     const key = mlDsa.keypairFromMaster(m, i)
     const back = seedmod.importJwk(seedmod.exportJwk('ML-DSA-65', key))
     return back.alg === 'ML-DSA-65' &&
@@ -152,7 +152,7 @@ test('seed-form JWK: export then import gives back the same key', () => {
   }), RUNS)
 })
 
-test('webhook: a timestamp header that is not all digits never verifies, however it was signed', () => {
+test('webhook: a timestamp header that is not all digits never verifies, however it was signed', async () => {
   const kid = fingerprint(signer.publicKey)
   const now = () => String(Math.floor(Date.now() / 1000))
   const text = fc.string({ maxLength: 20, size: 'max' })
@@ -162,7 +162,7 @@ test('webhook: a timestamp header that is not all digits never verifies, however
     // Anything before or after the digits.
     fc.tuple(fc.oneof(fc.constantFrom('', ' ', '+', '-'), text), text).map(([pre, post]) => `${pre}${now()}${post}`),
   ).filter((ts) => !/^[0-9]+$/.test(ts))
-  fc.assert(fc.property(malformed, message, (ts, body) => {
+  await fc.assert(fc.property(malformed, message, (ts, body) => {
     const r = webhook.verifyDelivery({
       headers: {
         'x-kxco-timestamp': ts,

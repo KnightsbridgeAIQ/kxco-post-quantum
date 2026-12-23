@@ -1,6 +1,6 @@
 {
   "$comment": "Curated, human-written review of every production dependency. The harness in run-audit.mjs re-derives the mechanical facts from the lockfile, the registry and the installed tree, and FAILS if any of them has drifted from what is recorded here. That is the point: a dependency audit that cannot go stale silently. Adding or bumping a dependency breaks this file until someone reviews it.",
-  "reviewedAt": "2026-09-01",
+  "reviewedAt": "2026-12-23",
   "reviewedBy": "KXCO engineering",
   "policy": {
     "maxProductionDependencies": 4,
@@ -19,7 +19,7 @@
   "packages": [
     {
       "name": "@noble/post-quantum",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "licence": "MIT",
       "why": "The FIPS 203, 204 and 205 primitives. This package is the wrapper around it: parameter-set selection, FIPS 204 context strings, key derivation, fingerprinting and a native backend, none of which change the primitive arithmetic.",
       "used": [
@@ -35,14 +35,14 @@
         "ml_kem1024_p384"
       ],
       "externalAudit": "none",
-      "auditNote": "Self-audited by the maintainer at 0.6.1 in Apr 2026; 0.8.0 is not covered by any audit. No independent audit. This is the reason conformance/ exists in this repository: every parameter set is checked against NIST's own ACVP vectors and cross-checked against liboqs, Bouncy Castle and dilithium-py/kyber-py in both directions, so the primitive is evidenced here rather than taken on the dependency's word.",
+      "auditNote": "Self-audited by the maintainer at 0.6.1 in Apr 2026; 0.8.1 is not covered by any audit. No independent audit. This is the reason conformance/ exists in this repository: every parameter set is checked against NIST's own ACVP vectors and cross-checked against liboqs, Bouncy Castle and dilithium-py/kyber-py in both directions, so the primitive is evidenced here rather than taken on the dependency's word.",
       "pinning": "exact",
       "pinningNote": "Pinned exactly, not caret-ranged, so every bump passes the ACVP and interoperability gate. An earlier note said 0.7.1 regressed nine NIST SLH-DSA verify vectors; that was a fault in our ACVP runner, not in 0.7.1.",
       "reachable": true
     },
     {
       "name": "@noble/hashes",
-      "version": "2.5.0",
+      "version": "2.5.1",
       "licence": "MIT",
       "why": "SHA-256, SHA-512, SHAKE and HKDF. Used for key derivation from a master secret, public-key fingerprinting and the hashes FIPS 205 needs.",
       "used": [
@@ -59,7 +59,7 @@
     },
     {
       "name": "@noble/curves",
-      "version": "2.5.0",
+      "version": "2.5.2",
       "licence": "MIT",
       "why": "Reached through @noble/post-quantum, not imported here directly. From @noble/post-quantum 0.8.0, ML-DSA, ML-KEM and SLH-DSA import nothing from it: their NTTs are unrolled in ml-dsa.js and ml-kem.js, and _crystals.js, which still takes `FFTCore` from @noble/curves/abstract/fft.js, is used only by Falcon, which this package does not expose. It is reached through hybrid.js, which mlKem1024P384 is built on, for ECDH over P-384. src/index.js re-exports mlKem1024P384, so hybrid.js loads with the package.",
       "used": [
@@ -70,18 +70,18 @@
       "externalAudit": "Trail of Bits, Feb 2023, at 0.7.3. Kudelski Security, Sep 2023, at 1.2.0. Cure53, Sep 2024, at 1.6.0. Trail of Bits, Aug 2026, at 2.3.0, scope everything. Self-audited at 2.2.0 in Apr 2026.",
       "auditNote": "The most heavily reviewed package in the tree. From @noble/post-quantum 0.8.0 it is off the ML-DSA, ML-KEM and SLH-DSA path and on the hybrid KEM's P-384 path only. The reachability check in run-audit.mjs established this rather than the manifest: nothing in this package's own source names @noble/curves.",
       "pinning": "transitive",
-      "pinningNote": "Resolved from @noble/post-quantum 0.8.0's exact 2.5.0 requirement and locked in package-lock.json.",
+      "pinningNote": "Resolved from @noble/post-quantum 0.8.1's exact 2.5.2 requirement and locked in package-lock.json.",
       "reachable": true
     }
   ],
   "devPackages": [
     {
       "name": "fast-check",
-      "version": "4.11.0",
+      "version": "5.0.1",
       "licence": "MIT",
       "why": "Property-based tests in test/property.test.js. Generates inputs for each primitive and shrinks a failure to its smallest case.",
       "used": "test/property.test.js only. Never imported by src/ or any published entry point.",
-      "provenance": "SLSA provenance on the registry, repository dubzzz/fast-check. 4.11.0 was built from 60d68ef, the commit the v4.11.0 tag names. It adds options to switch off default and global plugins and lets asyncProperty take a synchronous predicate; pure-rand ^8 stays its only dependency.",
+      "provenance": "SLSA provenance on the registry, repository dubzzz/fast-check. 5.0.1 was built from 7d3b9ca on the main branch. 5.0 is a major release: fc.assert now returns a promise, so test/property.test.js awaits every assertion, and the default export is gone; pure-rand ^8 stays its only dependency.",
       "reachable": false
     },
     {

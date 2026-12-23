@@ -20,9 +20,9 @@ Current result: **59 checks passed, 0 failed, 0 skipped.**
 
 | Package | Version | Licence | Pinning | On the code path | Independently reviewed by |
 |---|---|---|---|---|---|
-| `@noble/post-quantum` | 0.8.0 | MIT | exact | yes | maintainer self-audit at 0.6.1, Apr 2026 |
-| `@noble/hashes` | 2.5.0 | MIT | exact | yes | Cure53, Jan 2022 |
-| `@noble/curves` | 2.5.0 | MIT | transitive | yes | Trail of Bits, Feb 2023; Kudelski Security, Sep 2023; Cure53, Sep 2024; Trail of Bits, Aug 2026 |
+| `@noble/post-quantum` | 0.8.1 | MIT | exact | yes | maintainer self-audit at 0.6.1, Apr 2026 |
+| `@noble/hashes` | 2.5.1 | MIT | exact | yes | Cure53, Jan 2022 |
+| `@noble/curves` | 2.5.2 | MIT | transitive | yes | Trail of Bits, Feb 2023; Kudelski Security, Sep 2023; Cure53, Sep 2024; Trail of Bits, Aug 2026 |
 
 One maintainer publishes all three, and all three carry a verified npm registry
 signature and a verified SLSA provenance attestation, with nothing invalid and
