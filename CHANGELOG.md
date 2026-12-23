@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.16.2 (2026-12-23)
+
+Dependencies. No change to this package's API or behaviour.
+
+- **`@noble/post-quantum` 0.8.0 to 0.8.1, `@noble/hashes` 2.5.0 to 2.5.1, `@noble/curves` 2.5.0 to 2.5.2 (transitive).** 0.8.1 requires hashes 2.5.1 and curves 2.5.2 exactly, so the direct hashes pin moves with it and the tree holds one copy of each. Upstream reports ML-DSA about 15% faster and ML-KEM key generation about 16% faster, from a bit-interleaved Keccak layer, plus general hardening. hashes 2.5.1 fixes BLAKE3 digests for single inputs of 8 GiB or more and BLAKE2 on big-endian platforms; neither is used here. Each release carries SLSA provenance naming its upstream tag (0.8.1 at 30710e5, hashes 2.5.1 at 46049ec, curves 2.5.2 at 99b0e0b).
+- **Same gate as every noble bump.** The full NIST ACVP set (ACVP-Server 975de31e) passes on the package and on the FIPS module's own copy: 1793 passed, 0 failed, 310 skipped, the same counts as 1.16.1. The 39 pinned vectors match bit for bit. `audit/dependency-review.json` covers the new versions; the audit reports 59 checks passed, 0 failed.
+- **FIPS module.** `src/fips/vendor/` is re-copied from the new pins by `scripts/vendor-fips.mjs`. 0.8.1 adds `post-quantum/_hashes.js`, the bit-interleaved Keccak layer ML-DSA and ML-KEM now sample with, so the boundary holds 10 noble code files, was 9. Still no `@noble/curves` code is inside it. `SECURITY-POLICY.md` describes the new file.
+- **`fast-check` 4.11.0 to 5.0.1 (development only).** In 5.0, `fc.assert` returns a promise and the default export is gone. `test/property.test.js` now imports the namespace and awaits every assertion; without that, a property that failed would have passed unnoticed. The harness self-test, which requires a false property to fail, caught it.
+- **CI.** `github/codeql-action` and the Scorecard upload step move to their current pinned commits (Dependabot #79).
+- **Docs.** `AUDIT.md` gives 0.8.1's integrity; `DEPENDENCIES.md`, `LIFECYCLE.md`, `PQCMM.md` and `conformance/LAB-BRIEF.md` name the new versions.
+
 ## 1.16.1 (2026-12-23)
 
 Security hardening. Thanks to iblitzc0de, whose re-test of the 1.16.0 fixes led to this one.

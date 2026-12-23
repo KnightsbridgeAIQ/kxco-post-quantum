@@ -44,6 +44,19 @@ export { concatBytesDoc as concatBytes };
  * ```
  */
 export const randomBytes = randb;
+/**
+ * Asserts that a value is an array and optionally validates each element.
+ * @param item - Value to validate.
+ * @param title - Label used in error messages.
+ * @param inner - Optional validator invoked for each element.
+ * @returns The validated array.
+ * @throws On wrong argument types. {@link TypeError}
+ * @example
+ * Validate an array of values.
+ * ```ts
+ * aarray([1, 2], 'values');
+ * ```
+ */
 export function aarray(item, title, inner = () => { }) {
     if (!Array.isArray(item))
         throw new TypeError(`"${title}" expected array, got type=${typeof item}`);
@@ -51,11 +64,23 @@ export function aarray(item, title, inner = () => { }) {
         inner(item[i], `${title}[${i}]`);
     return item;
 }
-// Brand check via the built-in tag: plain, null-prototype, class-instance, cross-realm and Proxy
-// objects all report "[object Object]"; exotic built-ins (Date, Map, RegExp, Error, Promise, boxed
-// primitives, ArrayBuffer, typed arrays, arguments...) report their own tag and are rejected
-// instead of being silently treated as an empty options object.
+/**
+ * Asserts that a value is a plain/options object, rejecting `null`, arrays, and exotic built-ins.
+ * @param value - Value to validate.
+ * @param title - Label used in error messages.
+ * @returns The validated object.
+ * @throws On wrong argument types. {@link TypeError}
+ * @example
+ * Validate an options object.
+ * ```ts
+ * aobject({ extraEntropy: false }, 'opts');
+ * ```
+ */
 export function aobject(value, title = 'object') {
+    // Brand check via the built-in tag: plain, null-prototype, class-instance, cross-realm and Proxy
+    // objects all report "[object Object]"; exotic built-ins (Date, Map, RegExp, Error, Promise, boxed
+    // primitives, ArrayBuffer, typed arrays, arguments...) report their own tag and are rejected
+    // instead of being silently treated as an empty options object.
     if (value === null ||
         typeof value !== 'object' ||
         Array.isArray(value) ||
@@ -392,8 +417,8 @@ export function vecCoder(c, vecLen) {
 }
 /**
  * Overwrites supported typed-array inputs with zeroes in place.
- * Accepts direct typed arrays and one-level arrays of them.
- * @param list - Typed arrays or one-level lists of typed arrays to clear.
+ * Accepts direct typed arrays, one-level arrays of them, and `undefined` entries (ignored).
+ * @param list - Typed arrays, one-level lists of typed arrays, or `undefined` entries to clear.
  * @example
  * Overwrite typed arrays with zeroes.
  * ```ts
@@ -406,7 +431,7 @@ export function cleanBytes(...list) {
         if (Array.isArray(t))
             for (const b of t)
                 b.fill(0);
-        else
+        else if (t)
             t.fill(0);
     }
 }
@@ -414,7 +439,6 @@ export function cleanBytes(...list) {
  * Creates a 32-bit mask with the lowest `bits` bits set.
  * @param bits - Number of low bits to keep.
  * @returns Bit mask with `bits` ones.
- * @throws On wrong argument types. {@link TypeError}
  * @throws On wrong argument ranges or values. {@link RangeError}
  * @example
  * Create a low-bit mask for packed-field operations.
@@ -477,6 +501,7 @@ const XOF_OID_OUTPUT_LEN = /* @__PURE__ */ (() => ({
  * to sign; bare `shake128` / `shake256` defaults are too short for the stronger prehash modes.
  * @param hash - Hash function to validate.
  * @param requiredStrength - Minimum required collision-resistance strength in bits.
+ * @throws On wrong argument types. {@link TypeError}
  * @throws If the hash metadata or collision resistance is insufficient. {@link Error}
  * @example
  * Validate that a hash exposes a NIST hash OID and enough collision resistance.
@@ -528,6 +553,7 @@ export function checkHash(hash, requiredStrength = 0) {
  * @returns Domain-separated prehash payload.
  * @throws If the hash returns a value other than a byte array. {@link TypeError}
  * @throws On wrong argument ranges or values. {@link RangeError}
+ * @throws If the hash OID is not under the NIST hash algorithm arc. {@link Error}
  * @example
  * Build the domain-separated prehash payload for external hashing.
  * ```ts

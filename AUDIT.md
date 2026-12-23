@@ -12,9 +12,9 @@ If you are doing institutional due diligence, read this end-to-end before the RE
 
 ## 1. Upstream audit posture
 
-**`@noble/post-quantum@0.8.0`**, the underlying NIST primitives we wrap, has **not** been independently audited by a third party.
+**`@noble/post-quantum@0.8.1`**, the underlying NIST primitives we wrap, has **not** been independently audited by a third party.
 
-> **Correction (v1.4.0, updated v1.5.2, corrected 15 October 2026, updated 20 December 2026):** this section previously stated that we pin `0.6.1`, "the exact version covered by the maintainer's own self-audit." That is no longer true and the claim has been withdrawn. We ship **`0.8.0`** from v1.15.0. We shipped `0.7.1` from v1.11.1 to v1.14.0, `0.7.0` from v1.5.2 to v1.11.0, and briefly `0.7.1` in v1.5.1, reverted in v1.5.2 on a regression finding later shown to be a fault in our own ACVP runner, not in `0.7.1`. See CHANGELOG. The maintainer's self-audit covers **`0.6.1`**. **The version we ship is not covered by any audit, self- or third-party.** We ship it because it reproduces all 39 pinned vectors bit-for-bit and interoperates with liboqs, Bouncy Castle and two Python implementations in both directions, but that is our own regression and conformance evidence, not an audit. Stated here as the conservative bound.
+> **Correction (v1.4.0, updated v1.5.2, corrected 15 October 2026, updated 20 December 2026):** this section previously stated that we pin `0.6.1`, "the exact version covered by the maintainer's own self-audit." That is no longer true and the claim has been withdrawn. We ship **`0.8.1`** from v1.16.2. We shipped `0.8.0` from v1.15.0 to v1.16.1. We shipped `0.7.1` from v1.11.1 to v1.14.0, `0.7.0` from v1.5.2 to v1.11.0, and briefly `0.7.1` in v1.5.1, reverted in v1.5.2 on a regression finding later shown to be a fault in our own ACVP runner, not in `0.7.1`. See CHANGELOG. The maintainer's self-audit covers **`0.6.1`**. **The version we ship is not covered by any audit, self- or third-party.** We ship it because it reproduces all 39 pinned vectors bit-for-bit and interoperates with liboqs, Bouncy Castle and two Python implementations in both directions, but that is our own regression and conformance evidence, not an audit. Stated here as the conservative bound.
 
 | Review | Year | Scope | Source |
 |---|---|---|---|
@@ -29,8 +29,8 @@ When you `npm install kxco-post-quantum`, the upstream `@noble/post-quantum` cod
 The exact upstream we pin:
 
 ```
-@noble/post-quantum@0.8.0
-integrity: sha512-9ce7fJde2iItyW7zUS4GH3d3xhOshmLs9+a7Lv1nKyNELuLs0ylq9+wT6ASuERGjac0wH0MqaNlMcCAJRDYAtw==
+@noble/post-quantum@0.8.1
+integrity: sha512-Z0xcFaLfURnLVOv5cr2a++ISaHxYd8a61lJAYjwMYfEWZvhC6tdaacSK5mIuLTnDEjVNq63CHJv9Y4Xm4rDdvg==
 ```
 
 ## 2. What has NOT been audited (this wrapper)
