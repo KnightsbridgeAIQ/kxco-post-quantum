@@ -16,8 +16,8 @@
 
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
-import { sign as mlDsaSign, verify as mlDsaVerify } from './ml-dsa.js'
-import { sign as mlDsa87Sign, verify as mlDsa87Verify } from './ml-dsa-87.js'
+import { sign as mlDsaSign, verify as mlDsaVerify, ml_dsa65 } from './ml-dsa.js'
+import { sign as mlDsa87Sign, verify as mlDsa87Verify, ml_dsa87 } from './ml-dsa-87.js'
 import { fingerprint } from './kid.js'
 
 // The PQ signature header names its parameter set: `ml-dsa-65=<hex>`, or
@@ -120,6 +120,36 @@ function asBytes(env) {
   return env instanceof Uint8Array ? env : new Uint8Array(env)
 }
 
+// signDelivery sends pqKid in X-KXCO-PQ-Kid, so it must name the key that
+// signed. The public key is recomputed from the secret key (FIPS 204) and its
+// fingerprint compared with pqKid. Recomputing costs about as much as a
+// signature, so the fingerprint is cached by the SHA-256 of the secret key: a
+// sender that reuses its key pays once, and a changed key is checked afresh.
+const KID_CACHE = new Map()
+const KID_CACHE_MAX = 64
+
+function secretKeyFingerprint(secretKey) {
+  const sk = toBytes(secretKey)
+  const id = bytesToHex(sha256(sk))
+  let fp = KID_CACHE.get(id)
+  if (fp === undefined) {
+    const scheme = sk.length === ML_DSA_87_SECRET_KEY_BYTES ? ml_dsa87 : ml_dsa65
+    let publicKey
+    try { publicKey = scheme.getPublicKey(sk) } catch {
+      throw new Error('pqSecretKey is not a valid ML-DSA-65 or ML-DSA-87 secret key')
+    }
+    fp = fingerprint(publicKey)
+    if (KID_CACHE.size >= KID_CACHE_MAX) KID_CACHE.delete(KID_CACHE.keys().next().value)
+    KID_CACHE.set(id, fp)
+  }
+  return fp
+}
+
+function checkSignerKid(secretKey, kid) {
+  const fp = secretKeyFingerprint(secretKey)
+  if (kid !== fp) throw new Error(`pqKid ${kid} is not the fingerprint of pqSecretKey's public key (${fp})`)
+}
+
 function pinIsKeyFingerprint(pinnedKid, publicKey) {
   try { return fingerprint(publicKey) === pinnedKid } catch { return false }
 }
@@ -194,9 +224,14 @@ export function verifyPq(publicKey, timestamp, rawBody, sigHeader) {
  * delivery id and `context` ("webhook" by default, "response" for a signed
  * API response), and adds `X-KXCO-Envelope: v2`. The default is v1, which
  * every existing receiver verifies.
+ *
+ * Throws if `pqKid` is not the fingerprint of `pqSecretKey`'s public key.
  */
 export function signDelivery({ rawBody, hmacSecret, pqSecretKey, pqKid, event, deliveryId, envelope: version = 'v1', context = 'webhook' }) {
   if (version !== 'v1' && version !== 'v2') throw new Error('envelope must be "v1" or "v2"')
+  // pqKid must be the fingerprint of pqSecretKey's public key, the rule
+  // verifyDelivery applies to a pinned kid; anything else is refused.
+  checkSignerKid(pqSecretKey, pqKid)
   const ts = Math.floor(Date.now() / 1000).toString()
   let headers
   if (version === 'v2') {

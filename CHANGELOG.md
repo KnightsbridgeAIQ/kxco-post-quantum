@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.16.1 (2026-12-23)
+
+Security hardening. Thanks to iblitzc0de, whose re-test of the 1.16.0 fixes led to this one.
+
+- **`webhook.signDelivery` refuses a `pqKid` that is not its key's fingerprint.** It sent any `pqKid` it was given in `X-KXCO-PQ-Kid`, so a sender with the wrong kid produced deliveries naming a key that did not sign them. It now recomputes the public key from `pqSecretKey` (FIPS 204) and throws unless `pqKid` is its fingerprint, the rule `verifyDelivery` applies to a pinned kid since 1.16.0. The fingerprint is cached by the SHA-256 of the secret key (up to 64 keys), so a sender that reuses its key pays the cost once, and a changed key is checked afresh. A sender that was already configured correctly is unaffected. kxco-post-quantum-webhook 1.5.1 applies the same check in `createSigner`.
+- **Tests.** `test/webhook-envelope-v2.test.js` adds a test for the check, and the test that signed with another key's kid now changes the kid header after signing.
+
 ## 1.16.0 (2026-12-22)
 
 **Webhook envelope v2, and the kid pin bound to its key.** An opt-in wire-format addition and one behaviour change in `verifyDelivery`, so this is a minor release. Thanks to iblitzc0de for reporting these issues responsibly.

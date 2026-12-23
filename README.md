@@ -339,6 +339,8 @@ The key decides the PQ header form. An ML-DSA-87 key signs `ml-dsa-87=<hex>`, an
 
 **Envelope v2 (1.16.0, opt-in).** `signDelivery({ ..., envelope: 'v2' })` signs `"kxco-v2\n" + context + "\n" + timestamp + "\n" + event + "\n" + deliveryId + "\n" + body` and adds `X-KXCO-Envelope: v2`, so the event and delivery id are covered by both signatures and a webhook (`context: 'webhook'`) cannot pass as a signed API response (`'response'`). `verifyDelivery` reads the envelope from that header, takes `context`, and refuses v1 when given `envelope: 'v2'`. `envelopeV2` builds the bytes. v1 stays the default. `verifyDelivery`'s `kidOk` also requires `pinnedKid` to be the fingerprint of `pqPublicKey`. The format is shared with kxco-post-quantum-webhook and the Go, Python and Rust verifiers in kxco-pq-verifiers, with common vectors in `test/fixtures/envelope-v2-vectors.json`.
 
+**Signer kid check (1.16.1).** `signDelivery` throws unless `pqKid` is the fingerprint of `pqSecretKey`'s public key, which it recomputes from the secret key and caches per key, so a delivery never names a key that did not sign it.
+
 ---
 
 ## Requiring the native backend

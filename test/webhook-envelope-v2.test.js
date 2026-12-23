@@ -60,11 +60,34 @@ test('v1 stays the default and verifies as before; envelope "v2" refuses it; unk
 test('kidOk is false when the pinned kid is not the fingerprint of the pinned key', () => {
   const victimKid = fingerprint(k87.publicKey)
   // A different key signs and claims the victim's kid; the receiver has been
-  // given that key under the victim's pin.
-  const h = lower(webhook.signDelivery({ rawBody: body, hmacSecret: 's', pqSecretKey: other.secretKey, pqKid: victimKid }))
+  // given that key under the victim's pin. signDelivery refuses a kid that is
+  // not its key's, so the header is changed after signing.
+  const h = lower({ ...webhook.signDelivery({ rawBody: body, hmacSecret: 's', pqSecretKey: other.secretKey, pqKid: fingerprint(other.publicKey) }), 'X-KXCO-PQ-Kid': victimKid })
   const r = webhook.verifyDelivery({ headers: h, rawBody: body, pqPublicKey: other.publicKey, pinnedKid: victimKid })
   assert.equal(r.kidOk, false)
   assert.equal(r.pqOk, false)
+})
+
+// Reported in the re-test of KXCO-SEC-2026-001: signDelivery sent any pqKid
+// in X-KXCO-PQ-Kid. It now refuses one that is not its key's fingerprint.
+test('signDelivery refuses a pqKid that is not the fingerprint of pqSecretKey', () => {
+  for (const kp of [k65, k87]) {
+    const kid = fingerprint(kp.publicKey)
+    for (const envelope of ['v1', 'v2']) {
+      const h = webhook.signDelivery({ rawBody: body, hmacSecret: 's', pqSecretKey: kp.secretKey, pqKid: kid, envelope })
+      assert.equal(h['X-KXCO-PQ-Kid'], kid)
+      assert.throws(() => webhook.signDelivery({ rawBody: body, hmacSecret: 's', pqSecretKey: kp.secretKey, pqKid: fingerprint(other.publicKey), envelope }), /is not the fingerprint/)
+      assert.throws(() => webhook.signDelivery({ rawBody: body, hmacSecret: 's', pqSecretKey: kp.secretKey, pqKid: 'ffffffffffffffff', envelope }), /is not the fingerprint/)
+      assert.throws(() => webhook.signDelivery({ rawBody: body, hmacSecret: 's', pqSecretKey: kp.secretKey, envelope }), /is not the fingerprint/)
+    }
+  }
+  // The check is cached per key, so a second key after the first is still checked.
+  assert.throws(() => webhook.signDelivery({ rawBody: body, hmacSecret: 's', pqSecretKey: other.secretKey, pqKid: fingerprint(k87.publicKey) }), /is not the fingerprint/)
+  // A mutated key is a different key and is checked afresh.
+  const sk = Uint8Array.from(k87.secretKey)
+  webhook.signDelivery({ rawBody: body, hmacSecret: 's', pqSecretKey: sk, pqKid: fingerprint(k87.publicKey) })
+  sk.set(other.secretKey)
+  assert.throws(() => webhook.signDelivery({ rawBody: body, hmacSecret: 's', pqSecretKey: sk, pqKid: fingerprint(k87.publicKey) }), /is not the fingerprint/)
 })
 
 // The same vectors are in kxco-post-quantum-webhook and kxco-pq-verifiers
