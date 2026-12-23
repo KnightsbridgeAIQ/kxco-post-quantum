@@ -80,7 +80,7 @@ export interface SignDeliveryArgs {
   hmacSecret:  string | Buffer
   /** Raw ML-DSA-65 or ML-DSA-87 secret key. The key decides the header form. */
   pqSecretKey: Buffer | Uint8Array
-  /** 16-hex kid fingerprint of the matching public key */
+  /** 16-hex kid fingerprint of the matching public key. signDelivery throws if it is not that fingerprint. */
   pqKid:       string
   /** Optional event name (eg. "payment.settled") */
   event?:      string
