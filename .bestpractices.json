@@ -10,7 +10,7 @@
   "access_continuity_status": "Met",
   "access_continuity_justification": "Three code-owner accounts can review, merge, close issues and push a release tag. npm publishing uses Trusted Publishing and release signing uses a GitHub Actions secret, so no release depends on one person's token or key. https://github.com/KnightsbridgeAIQ/kxco-post-quantum/blob/main/GOVERNANCE.md#continuity",
   "bus_factor_status": "Unmet",
-  "bus_factor_justification": "About half of the commits come from one author. One of three code owners reviews every change, and each of them can merge and release, as set out in https://github.com/KnightsbridgeAIQ/kxco-post-quantum/blob/main/GOVERNANCE.md",
+  "bus_factor_justification": "About half of the commits come from one author. Two people other than the author approve every change, at least one of them a code owner, and each of them can merge and release, as set out in https://github.com/KnightsbridgeAIQ/kxco-post-quantum/blob/main/GOVERNANCE.md",
   "documentation_architecture_status": "Met",
   "documentation_architecture_justification": "The README describes the two backends (OpenSSL 3.5 on Node 24 and later, @noble elsewhere) and the API; BOUNDARY.md sets out what the assessed component is. https://github.com/KnightsbridgeAIQ/kxco-post-quantum/blob/main/README.md",
   "documentation_security_status": "Met",

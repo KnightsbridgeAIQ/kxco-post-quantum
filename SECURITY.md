@@ -49,8 +49,8 @@ No update merges without a person's approval. Dependabot opens pull requests
 weekly for both npm and GitHub Actions, and Dependabot security updates are
 enabled at the repository level so an advisory does not wait for the Monday
 run. The configuration is in [.github/dependabot.yml](.github/dependabot.yml).
-A bump is set to merge on its own, once branch protection is satisfied by an
-approving review and the required checks (which include the ACVP conformance
+A bump is set to merge on its own, once branch protection is satisfied by two
+approving reviews and the required checks (which include the ACVP conformance
 jobs), when its title gives two versions with the same major version and, for
 a 0.x package, the same minor version. A major bump, a minor bump of a 0.x
 package, or a title the rule cannot read is left for a person to merge. The
