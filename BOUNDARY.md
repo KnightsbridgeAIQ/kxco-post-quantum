@@ -73,6 +73,13 @@ OpenSSL is doing the maths, not that the OpenSSL it found is a validated
 module. That is a property of the operator's build and this package cannot see
 it.
 
+The requirement covers signing, verification, encapsulation and decapsulation.
+It does not cover the work this package always does in JavaScript, whatever the
+runtime: expanding a key from a master or a seed (`keypairFromMaster`,
+`keypairFromSeed`, `importJwk`), HKDF, HMAC and SHA-256, and the
+MLKEM1024-P384 hybrid. If your control covers key generation, generate the key
+inside the validated module and pass it in.
+
 ## Retain history
 
 **Verification of old records: yes.** A signature made by any version of this

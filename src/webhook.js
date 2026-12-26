@@ -55,6 +55,11 @@ function constTimeEqualStrings(a, b) {
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
   return diff === 0
 }
+// An empty secret counts as no secret: anyone can compute an HMAC under it, and
+// an unset environment variable read into a Buffer is exactly that.
+function hasSecret(secret) {
+  return Boolean(secret) && toBytes(secret).length > 0
+}
 function headerString(value) {
   return typeof value === 'string' ? value : undefined
 }
@@ -177,9 +182,10 @@ export function hmacHex(secret, timestamp, rawBody) {
 }
 
 /**
- * Verify the HMAC signature in constant time.
+ * Verify the HMAC signature in constant time. False for an empty secret.
  */
 export function verifyHmac(secret, timestamp, rawBody, sigHeader) {
+  if (!hasSecret(secret)) return false
   const expected = 'sha256=' + hmacHex(secret, timestamp, rawBody)
   const given = sigHeader.startsWith('sha256=') ? sigHeader : `sha256=${sigHeader}`
   return constTimeEqualStrings(expected, given)
@@ -232,6 +238,7 @@ export function signDelivery({ rawBody, hmacSecret, pqSecretKey, pqKid, event, d
   // pqKid must be the fingerprint of pqSecretKey's public key, the rule
   // verifyDelivery applies to a pinned kid; anything else is refused.
   checkSignerKid(pqSecretKey, pqKid)
+  if (!hasSecret(hmacSecret)) throw new Error('hmacSecret must not be empty')
   const ts = Math.floor(Date.now() / 1000).toString()
   let headers
   if (version === 'v2') {
@@ -308,7 +315,7 @@ export function verifyDelivery({ headers, rawBody, hmacSecret, pqPublicKey, pinn
         V2_FIELD_RE.test(event) && V2_FIELD_RE.test(dlv)) {
       env = asBytes(envelopeV2(context, ts, event, dlv, rawBody))
     }
-    const hmacOk = Boolean(env && hmacSecret && sigHmac) &&
+    const hmacOk = Boolean(env && hasSecret(hmacSecret) && sigHmac) &&
       constTimeEqualStrings('sha256=' + bytesToHex(hmac(sha256, toBytes(hmacSecret), env)), sigHmac)
     const set = setForPublicKey(pqPublicKey)
     const pqOk = Boolean(env && set && sigPq && kidOk && sigPq.startsWith(set.prefix)) &&
@@ -316,7 +323,7 @@ export function verifyDelivery({ headers, rawBody, hmacSecret, pqPublicKey, pinn
     return { hmacOk, pqOk, timestampOk, kidOk, envelope: 'v2' }
   }
 
-  const hmacOk = (hmacSecret && sigHmac && timestampOk)
+  const hmacOk = (hasSecret(hmacSecret) && sigHmac && timestampOk)
     ? verifyHmac(hmacSecret, ts, rawBody, sigHmac)
     : false
 

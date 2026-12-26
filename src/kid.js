@@ -31,9 +31,15 @@ function bytesToHex(bytes) {
  * @returns {string} 16 hex chars (8 bytes of SHA-256)
  */
 export function fingerprint(publicKey) {
+  // A key that is missing must not get the fingerprint of zero bytes, which
+  // looks like any other kid.
+  if (publicKey === undefined || publicKey === null || typeof publicKey === 'number') {
+    throw new TypeError('fingerprint: expected the public key as bytes or a hex string')
+  }
   const bytes = typeof publicKey === 'string'
     ? hexToBytes(publicKey)
     : (publicKey instanceof Uint8Array ? publicKey : new Uint8Array(publicKey))
+  if (bytes.length === 0) throw new TypeError('fingerprint: the public key is empty')
   return bytesToHex(sha256(bytes)).slice(0, 16)
 }
 

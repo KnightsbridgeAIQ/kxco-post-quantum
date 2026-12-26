@@ -27,6 +27,7 @@
 // from the specification.
 
 import crypto from 'node:crypto'
+import { enforceRequirement } from './_require-native.js'
 
 // Which implementation this process must use, chosen by the operator.
 //
@@ -241,7 +242,7 @@ function publicKeyObject(spec, publicKey) {
   })
 }
 
-export const native = (PIN === 'javascript' || SUPPORTED.size === 0) ? null : {
+export const native = enforceRequirement((PIN === 'javascript' || SUPPORTED.size === 0) ? null : {
   /** Parameter sets this build can do. Anything else falls through to JS.
    *
    * The Buffer check is not defensive padding. This package's browser-mode
@@ -311,4 +312,4 @@ export const native = (PIN === 'javascript' || SUPPORTED.size === 0) ? null : {
     if (!spec || spec.kind !== 'kem') return null
     return crypto.decapsulate(privateKeyObject(spec, secretKey), Buffer.from(cipherText))
   },
-}
+}, PIN)

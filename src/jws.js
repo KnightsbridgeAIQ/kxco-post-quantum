@@ -191,7 +191,8 @@ export function verifyJws(token, publicKey, opts = {}) {
   let header, payload, signature
   try {
     header = JSON.parse(dec.decode(strictB64url(protectedB64, 'header')))
-    payload = strictB64url(payloadB64, 'payload')
+    // RFC 7515 allows an empty payload, and signJws makes one for ''.
+    payload = payloadB64 === '' ? new Uint8Array(0) : strictB64url(payloadB64, 'payload')
     signature = strictB64url(sigB64, 'signature')
   } catch (err) {
     return { valid: false, error: err.message }

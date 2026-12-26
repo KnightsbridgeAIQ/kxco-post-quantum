@@ -84,7 +84,10 @@ function paramsFor(alg) {
 
 function asBytes(value, what) {
   if (value instanceof Uint8Array) return value
-  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return new Uint8Array(value)
+  if (value instanceof ArrayBuffer) return new Uint8Array(value)
+  // The view's own bytes. new Uint8Array(view) would convert each element to one
+  // byte, so a wider array of the right length became a different seed.
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
   throw new TypeError(`${what} must be a Uint8Array`)
 }
 
@@ -104,6 +107,15 @@ function b64url(bytes) {
 
 function fromB64url(str) {
   if (typeof str !== 'string') throw new TypeError('expected a base64url string')
+  // Buffer skips characters outside the alphabet, so one key would have many
+  // spellings. Only the canonical one is read, as jws.js does for tokens.
+  if (!/^[A-Za-z0-9_-]*$/.test(str)) throw new Error('malformed JWK: not base64url')
+  const bytes = decodeB64url(str)
+  if (b64url(bytes) !== str) throw new Error('malformed JWK: base64url is not canonically encoded')
+  return bytes
+}
+
+function decodeB64url(str) {
   if (HAS_BUFFER) return new Uint8Array(Buffer.from(str, 'base64url'))
   const padded = str.replace(/-/g, '+').replace(/_/g, '/')
   const binary = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4))
@@ -337,7 +349,7 @@ export function importSeedPkcs8(der8) {
   const r = { i: 0, buf }
 
   expectTag(r, DER_SEQUENCE, 'PKCS#8')
-  readLength(r)
+  if (readLength(r) !== buf.length - r.i) throw new Error('malformed DER: PKCS#8 length does not match the input')
 
   expectTag(r, DER_INTEGER, 'version')
   const versionLen = readLength(r)
@@ -359,7 +371,8 @@ export function importSeedPkcs8(der8) {
   }
 
   expectTag(r, DER_OCTET_STRING, 'privateKey')
-  readLength(r)
+  const privateKeyLen = readLength(r)
+  const privateKeyEnd = r.i + privateKeyLen
 
   const inner = buf[r.i]
   if (inner === DER_OCTET_STRING) {
@@ -375,6 +388,9 @@ export function importSeedPkcs8(der8) {
   const seedLen = readLength(r)
   if (seedLen !== PARAMS[alg].seedBytes) {
     throw new RangeError(`${alg} seed must be ${PARAMS[alg].seedBytes} bytes, got ${seedLen}`)
+  }
+  if (r.i + seedLen !== privateKeyEnd || privateKeyEnd > buf.length) {
+    throw new Error('malformed DER: the seed does not fill the privateKey field')
   }
   return { alg, seed: wrap(buf.subarray(r.i, r.i + seedLen)) }
 }

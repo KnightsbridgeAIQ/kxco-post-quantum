@@ -17,23 +17,11 @@
 // validated-module control actually needs.
 
 import { native, pinned } from '#native'
+import { javascriptReason } from './_require-native.js'
 
-// An operator control. A deployment under a validated-module requirement is
-// usually not the same team as the one calling this library, so the
-// requirement has to be enforceable from the environment rather than only from
-// application code. Set KXCO_PQ_REQUIRE_NATIVE=1 and a process that has landed
-// on the JavaScript backend fails at import, not at its first signature.
-//
-// Read defensively: this module is also loaded in browsers, where `process`
-// does not exist.
-const REQUIRE_NATIVE = (() => {
-  try {
-    const v = globalThis.process?.env?.KXCO_PQ_REQUIRE_NATIVE
-    return v === '1' || v === 'true'
-  } catch {
-    return false
-  }
-})()
+// An operator can enforce the same requirement from the environment, with
+// KXCO_PQ_REQUIRE_NATIVE=1. That check is in _require-native.js, applied where
+// the backend is chosen, so it holds for every entry point.
 
 /**
  * Describe the active backend.
@@ -46,12 +34,7 @@ export function backend() {
     return {
       kind: 'javascript',
       library: '@noble/post-quantum',
-      // Two different facts wear the same result, and an evidence bundle that
-      // conflated them would be wrong. Absent means the runtime cannot do it.
-      // Pinned means it can and the operator said not to.
-      reason: pinned === 'javascript'
-        ? 'KXCO_PQ_BACKEND=javascript pins this process to the JavaScript backend'
-        : 'the runtime does not provide the FIPS 203/204/205 primitives',
+      reason: javascriptReason(pinned),
       ...(pinned ? { pinned } : {}),
     }
   }
@@ -152,5 +135,3 @@ function backendError(message, detail) {
   Object.assign(err, detail)
   return err
 }
-
-if (REQUIRE_NATIVE) requireNativeBackend()

@@ -10,7 +10,9 @@
 // fail to resolve it or ship a polyfill, and this package is documented as
 // working unmodified in a browser.
 
-export const native = null
+import { enforceRequirement } from './_require-native.js'
+
+export const native = enforceRequirement(null, null)
 
 // Same shape as the Node module so backend() can import it unconditionally.
 // There is no OpenSSL to pin away from here, so there is never a pin.
