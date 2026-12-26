@@ -95,7 +95,17 @@ jobs:
       - name: Build the liboqs interop peer image
         run: |
           LOCK=conformance/interop/peers-lock.json
-          docker build             --build-arg LIBOQS_TAG=$(node -p "require('./$LOCK').liboqs.liboqs")             --build-arg LIBOQS_PYTHON_TAG=$(node -p "require('./$LOCK').liboqs.liboqs_python")             -f conformance/interop/peers/liboqs.Dockerfile             -t $(node -p "require('./$LOCK').liboqs.image")             conformance/interop/peers
+          # Retried because the build downloads from third parties. Only the build is
+          # retried: every input stays pinned, and no test result is ever re-rolled.
+          for attempt in 1 2 3; do
+            docker build             --build-arg LIBOQS_TAG=$(node -p "require('./$LOCK').liboqs.liboqs")             --build-arg LIBOQS_PYTHON_TAG=$(node -p "require('./$LOCK').liboqs.liboqs_python")             -f conformance/interop/peers/liboqs.Dockerfile             -t $(node -p "require('./$LOCK').liboqs.image")             conformance/interop/peers && break
+            if [ "$attempt" = 3 ]; then
+              echo "::error::image build failed after 3 attempts"
+              exit 1
+            fi
+            echo "::warning::image build attempt $attempt failed, retrying"
+            sleep $((attempt * 15))
+          done
 
       # Without this the ACVP vectors are simply absent on the runner and the
       # build dies. conformance.yml has always fetched them; this workflow never
