@@ -16,8 +16,9 @@ its releases. The code is licensed under Apache-2.0; see [LICENSE](LICENSE) and
 Every change to `main` arrives as a pull request. Branch protection on `main`
 requires:
 
-- one approving review from a reviewer with write access, who cannot be the
-  author,
+- two approving reviews from reviewers with write access, neither of them the
+  author and at least one a code owner,
+- a fresh approval of the latest push, from someone other than whoever pushed it,
 - the required CI checks to pass: the test suite on Node 22, 24 and 26 and the
   two NIST ACVP conformance jobs, and
 - the same rules for administrators, who cannot bypass them.
