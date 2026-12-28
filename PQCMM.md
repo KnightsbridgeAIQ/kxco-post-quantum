@@ -17,7 +17,7 @@ says so and names what is missing rather than reporting a partial as a pass.
 |---|---|
 | Product | `kxco-post-quantum` |
 | Version assessed | 1.9.0 |
-| Commit | `45ad12b4afd577f2d52afb733e20cf754e71620c`, the `v1.9.0` tag, clean tree |
+| Commit | `9d6af7bd55ca6d816514e3a5ebce07ece513d2b5`, the `v1.9.0` tag, clean tree |
 | Registry | <https://www.npmjs.com/package/kxco-post-quantum> |
 | Licence | Apache-2.0 |
 | Assurance method | Self-assessment |
