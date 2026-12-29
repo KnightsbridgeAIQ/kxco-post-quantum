@@ -1,7 +1,7 @@
 {
   "subject": {
     "package": "kxco-post-quantum",
-    "version": "1.16.2"
+    "version": "1.16.3"
   },
   "review": {
     "reviewedAt": "2026-12-23",
@@ -193,7 +193,7 @@
       "./backend",
       "./fips"
     ],
-    "filesWalked": 58,
+    "filesWalked": 59,
     "packagesReached": [
       "@noble/curves",
       "@noble/hashes",

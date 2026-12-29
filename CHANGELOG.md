@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.16.3 (2026-12-30)
+
+Security update, recommended for everyone who verifies webhooks. Advisory: GHSA-264j-m5hv-2598.
+
+- **Webhook verification requires a non-empty HMAC secret.** `webhook.verifyDelivery` and `webhook.verifyHmac` now treat an empty secret as a failed check, and `webhook.signDelivery` throws when given one. Earlier versions accepted an empty `Buffer` or `Uint8Array` as a secret, and `verifyHmac` an empty string, so a service running without its secret set could accept a delivery from anyone. If your secret is set, verification works exactly as before. The same update is in kxco-post-quantum-webhook 1.5.4 and kxco-pq-verifiers (Go 1.3.1, Python 1.3.2, Rust 1.3.1).
+- **`KXCO_PQ_REQUIRE_NATIVE` applies to every import.** It now covers subpath imports such as `kxco-post-quantum/ml-dsa-87` and bundled apps, as well as the main entry point. A value it does not recognise, such as `yes` or `TRUE`, now throws, so check the value before updating.
+- **Stricter key parsing.** `importSeedPkcs8` checks the exact key length, `importJwk` requires canonical base64url, and a seed held in a wider typed array is read as its bytes.
+- **`fingerprint` requires a key**, and throws when it is missing or empty.
+- **`verifyJws` accepts an empty payload**, matching `signJws`.
+- **Docs.** `BOUNDARY.md` says which work always runs in JavaScript.
+- **Tests.** `test/audit-2026-12.test.js` adds 7 tests covering these changes.
+
 ## 1.16.2 (2026-12-23)
 
 Dependencies. No change to this package's API or behaviour.

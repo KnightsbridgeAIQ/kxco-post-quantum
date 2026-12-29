@@ -134,7 +134,7 @@
   "know_secure_design_status": "Met",
   "know_secure_design_justification": "The maintainers design for least privilege, fail-closed defaults and input validation; the choices are recorded in THREAT-MODEL.md and BOUNDARY.md.",
   "maintained_status": "Met",
-  "maintained_justification": "Maintained: releases 1.16.0 to 1.16.2 and dependency updates in December 2026.",
+  "maintained_justification": "Maintained: releases 1.16.0 to 1.16.3 and dependency updates in December 2026.",
   "no_leaked_credentials_status": "Met",
   "no_leaked_credentials_justification": "No credentials are in the repository; GitHub secret scanning and push protection are enabled, and publishing uses OIDC Trusted Publishing, so no registry token is stored.",
   "release_notes_vulns_status": "Met",
