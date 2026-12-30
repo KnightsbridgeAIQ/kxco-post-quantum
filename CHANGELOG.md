@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.16.3 (2026-12-30)
+## 1.16.3 (2027-01-04)
 
 Security update, recommended for everyone who verifies webhooks. Advisory: GHSA-264j-m5hv-2598.
 
