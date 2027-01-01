@@ -3,6 +3,6 @@
 #
 # GitHub requests a review from every owner except the PR's author, so a PR
 # opened by JackKXCO goes to JohnKHeff and KeralPatel, and one opened by
-# Dependabot goes to all three. One approval satisfies branch protection on main.
+# Dependabot goes to all three.
 
 * @JohnKHeff @KeralPatel @JackKXCO

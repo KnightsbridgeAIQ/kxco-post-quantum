@@ -51,10 +51,11 @@ enabled at the repository level so an advisory does not wait for the Monday
 run. The configuration is in [.github/dependabot.yml](.github/dependabot.yml).
 A bump is set to merge on its own, once branch protection is satisfied by two
 approving reviews and the required checks (which include the ACVP conformance
-jobs), when its title gives two versions with the same major version and, for
-a 0.x package, the same minor version. A major bump, a minor bump of a 0.x
-package, or a title the rule cannot read is left for a person to merge. The
-rule is in
+jobs), when every update in it keeps the same major version and, for a 0.x
+package, the same minor version. Routine npm updates arrive together in one pull
+request; `@noble` packages, major versions and security updates stay separate. A
+major bump, a minor bump of a 0.x package, or versions the rule cannot read are
+left for a person to merge. The rule is in
 [.github/workflows/dependabot-automerge.yml](.github/workflows/dependabot-automerge.yml).
 
 A dependency bump is not merged on unit tests alone. A change to
